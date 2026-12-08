@@ -1,0 +1,30 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F3F6FA" />
+            <SolidColorBrush x:Key="AppSurfaceBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="AppCardBackgroundBrush" Color="#FAFBFD" />
+            <SolidColorBrush x:Key="AppBorderBrush" Color="#D6E0EC" />
+            <SolidColorBrush x:Key="AppActivePaneBorderBrush" Color="#88B8E0" />
+            <SolidColorBrush x:Key="AppAccentBrush" Color="#0067C0" />
+            <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="#1A202C" />
+            <SolidColorBrush x:Key="AppTextSecondaryBrush" Color="#5A6778" />
+            <SolidColorBrush x:Key="AppHoverBrush" Color="#E6EFF9" />
+            <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="#FAFBFD" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="AppBackgroundBrush" Color="#171C24" />
+            <SolidColorBrush x:Key="AppSurfaceBrush" Color="#1F2631" />
+            <SolidColorBrush x:Key="AppCardBackgroundBrush" Color="#242C38" />
+            <SolidColorBrush x:Key="AppBorderBrush" Color="#323D4E" />
+            <SolidColorBrush x:Key="AppActivePaneBorderBrush" Color="#447BA0" />
+            <SolidColorBrush x:Key="AppAccentBrush" Color="#60CDFF" />
+            <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="#F0F4F8" />
+            <SolidColorBrush x:Key="AppTextSecondaryBrush" Color="#9AA8BC" />
+            <SolidColorBrush x:Key="AppHoverBrush" Color="#2B3545" />
+            <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="#242C38" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

@@ -1,0 +1,367 @@
+<Window
+    x:Class="Com.MiniExplorer.Views.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Com.MiniExplorer.Views.Controls"
+    xmlns:models="using:Com.MiniExplorer.Models"
+    Title="mini檔案總管">
+
+    <Grid
+        x:Name="RootGrid"
+        Background="{ThemeResource AppBackgroundBrush}"
+        KeyDown="OnRootKeyDown">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="32" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="24" />
+        </Grid.RowDefinitions>
+
+        <!-- Custom Compact Title Bar -->
+        <Grid
+            x:Name="AppTitleBar"
+            Grid.Row="0"
+            Padding="12,0"
+            ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Image
+                Grid.Column="0"
+                Source="ms-appx:///Assets/AppIcon.png"
+                Width="16"
+                Height="16"
+                VerticalAlignment="Center" />
+            <TextBlock
+                Grid.Column="1"
+                Text="mini檔案總管"
+                FontSize="12"
+                FontWeight="SemiBold"
+                Foreground="{ThemeResource AppTextPrimaryBrush}"
+                VerticalAlignment="Center" />
+        </Grid>
+
+        <!-- Compact Primary Toolbar -->
+        <Grid
+            Grid.Row="1"
+            Padding="8,2"
+            Background="{ThemeResource AppCardBackgroundBrush}"
+            BorderBrush="{ThemeResource AppBorderBrush}"
+            BorderThickness="0,1,0,1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="2">
+                <Button
+                    x:Uid="Toolbar_NewTab"
+                    AutomationProperties.Name="新增頁籤"
+                    Style="{StaticResource CompactIconButtonStyle}"
+                    Click="OnNewTabClick">
+                    <FontIcon Glyph="&#xE710;" FontSize="14" />
+                </Button>
+                <Button
+                    x:Uid="Toolbar_ReopenTab"
+                    AutomationProperties.Name="復原剛關閉的頁籤"
+                    Style="{StaticResource CompactIconButtonStyle}"
+                    IsEnabled="{x:Bind ViewModel.ActivePane.CanReopenClosedTab, Mode=OneWay}"
+                    Click="OnReopenTabClick">
+                    <FontIcon Glyph="&#xE7A7;" FontSize="14" />
+                </Button>
+
+                <AppBarSeparator Margin="2,0" />
+
+                <ToggleButton
+                    x:Uid="Toolbar_DualPane"
+                    AutomationProperties.Name="切換雙窗格"
+                    Style="{StaticResource CompactToggleButtonStyle}"
+                    IsChecked="{x:Bind ViewModel.IsDualPaneEnabled, Mode=OneWay}"
+                    Click="OnToggleDualPaneClick">
+                    <FontIcon Glyph="&#xF57C;" FontSize="14" />
+                </ToggleButton>
+                <Button
+                    x:Uid="Toolbar_ViewMode"
+                    AutomationProperties.Name="切換檢視模式"
+                    Style="{StaticResource CompactIconButtonStyle}"
+                    Click="OnToggleViewModeClick">
+                    <FontIcon Glyph="&#xE8FD;" FontSize="14" />
+                </Button>
+                <ToggleButton
+                    x:Uid="Toolbar_HiddenFiles"
+                    AutomationProperties.Name="顯示隱藏檔"
+                    Style="{StaticResource CompactToggleButtonStyle}"
+                    IsChecked="{x:Bind ViewModel.ShowHiddenFiles, Mode=OneWay}"
+                    Click="OnToggleHiddenFilesClick">
+                    <FontIcon Glyph="&#xED1A;" FontSize="14" />
+                </ToggleButton>
+                <Button
+                    x:Uid="Toolbar_PinBookmark"
+                    AutomationProperties.Name="加入書籤"
+                    Style="{StaticResource CompactIconButtonStyle}"
+                    Click="OnPinBookmarkClick">
+                    <FontIcon Glyph="&#xE734;" FontSize="14" />
+                </Button>
+                <Button
+                    x:Uid="Toolbar_More"
+                    AutomationProperties.Name="更多選項"
+                    Style="{StaticResource CompactIconButtonStyle}">
+                    <FontIcon Glyph="&#xE712;" FontSize="14" />
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                            <MenuFlyoutItem
+                                x:Uid="Toolbar_ImportBookmarks"
+                                Text="匯入書籤 (JSON)"
+                                Click="OnImportBookmarksClick">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8B5;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem
+                                x:Uid="Toolbar_ExportBookmarks"
+                                Text="匯出書籤 (JSON)"
+                                Click="OnExportBookmarksClick">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xEDE1;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem
+                                x:Uid="Toolbar_About"
+                                Text="關於 mini檔案總管"
+                                Click="OnAboutClick">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE946;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                <ToggleButton
+                    x:Uid="Toolbar_PreviewPane"
+                    AutomationProperties.Name="切換預覽窗格"
+                    Style="{StaticResource CompactToggleButtonStyle}"
+                    IsChecked="{x:Bind ViewModel.IsPreviewPaneVisible, Mode=OneWay}"
+                    Click="OnTogglePreviewPaneClick">
+                    <FontIcon Glyph="&#xE890;" FontSize="14" />
+                </ToggleButton>
+                <Button
+                    x:Uid="Toolbar_Settings"
+                    AutomationProperties.Name="設定與主題"
+                    Style="{StaticResource CompactIconButtonStyle}"
+                    Click="OnOpenSettingsClick">
+                    <FontIcon Glyph="&#xE713;" FontSize="14" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- Compact Bookmarks Bar -->
+        <Border
+            Grid.Row="2"
+            Padding="8,2"
+            Background="{ThemeResource AppSurfaceBrush}"
+            BorderBrush="{ThemeResource AppBorderBrush}"
+            BorderThickness="0,0,0,1">
+            <ScrollViewer
+                HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Disabled"
+                HorizontalScrollMode="Auto">
+                <ItemsRepeater ItemsSource="{x:Bind ViewModel.BookmarksBar.Bookmarks, Mode=OneWay}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Orientation="Horizontal" Spacing="2" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="models:BookmarkItem">
+                            <Button
+                                Style="{StaticResource CompactBookmarkButtonStyle}"
+                                Tag="{x:Bind}"
+                                ToolTipService.ToolTip="{x:Bind Path}"
+                                AutomationProperties.Name="{x:Bind Name}"
+                                Click="OnBookmarkClick"
+                                PointerPressed="OnBookmarkPointerPressed">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <FontIcon Glyph="&#xE8B7;" FontSize="12" Foreground="{ThemeResource AppAccentBrush}" />
+                                    <TextBlock Text="{x:Bind Name}" FontSize="12" />
+                                </StackPanel>
+                                <Button.ContextFlyout>
+                                    <MenuFlyout>
+                                        <MenuFlyoutItem Text="在新頁籤開啟" Tag="{x:Bind}" Click="OnBookmarkOpenNewTabClick" />
+                                        <MenuFlyoutItem Text="重新命名書籤" Tag="{x:Bind}" Click="OnBookmarkRenameClick" />
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem Text="移除書籤" Tag="{x:Bind}" Click="OnBookmarkRemoveClick" />
+                                    </MenuFlyout>
+                                </Button.ContextFlyout>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Main Workspace -->
+        <Grid Grid.Row="3" Padding="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="SidebarColumn" Width="204" MinWidth="140" />
+                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="*" MinWidth="240" />
+                <ColumnDefinition x:Name="RightPaneColumn" Width="0" />
+                <ColumnDefinition x:Name="PreviewResizeGripColumn" Width="0" />
+                <ColumnDefinition x:Name="PreviewPaneColumn" Width="0" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Compact Folder Tree -->
+            <Border
+                Grid.Column="0"
+                Style="{StaticResource CompactCardBorderStyle}"
+                Padding="4">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="4">
+                        <TextBlock
+                            x:Uid="QuickAccessHeader"
+                            Text="快速存取"
+                            Style="{StaticResource CompactSectionHeaderStyle}" />
+                        <TreeView
+                            x:Name="QuickAccessTreeView"
+                            SelectionMode="Single"
+                            ItemsSource="{x:Bind ViewModel.FolderTree.QuickAccessNodes, Mode=OneWay}"
+                            Expanding="OnFolderTreeExpanding"
+                            ItemInvoked="OnFolderTreeItemInvoked">
+                            <TreeView.ItemTemplate>
+                                <DataTemplate x:DataType="models:FolderTreeNode">
+                                    <TreeViewItem
+                                        Style="{StaticResource CompactTreeViewItemStyle}"
+                                        ItemsSource="{x:Bind Children}"
+                                        HasUnrealizedChildren="{x:Bind HasUnrealizedChildren, Mode=OneWay}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <FontIcon Glyph="{x:Bind Glyph}" FontSize="13" Foreground="{ThemeResource AppAccentBrush}" />
+                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource CompactBodyTextStyle}" />
+                                        </StackPanel>
+                                    </TreeViewItem>
+                                </DataTemplate>
+                            </TreeView.ItemTemplate>
+                        </TreeView>
+
+                        <TextBlock
+                            x:Uid="DrivesHeader"
+                            Text="本機磁碟"
+                            Style="{StaticResource CompactSectionHeaderStyle}"
+                            Margin="8,8,8,4" />
+                        <TreeView
+                            x:Name="DrivesTreeView"
+                            SelectionMode="Single"
+                            ItemsSource="{x:Bind ViewModel.FolderTree.DriveNodes, Mode=OneWay}"
+                            Expanding="OnFolderTreeExpanding"
+                            ItemInvoked="OnFolderTreeItemInvoked">
+                            <TreeView.ItemTemplate>
+                                <DataTemplate x:DataType="models:FolderTreeNode">
+                                    <TreeViewItem
+                                        Style="{StaticResource CompactTreeViewItemStyle}"
+                                        ItemsSource="{x:Bind Children}"
+                                        HasUnrealizedChildren="{x:Bind HasUnrealizedChildren, Mode=OneWay}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <FontIcon Glyph="{x:Bind Glyph}" FontSize="13" Foreground="{ThemeResource AppAccentBrush}" />
+                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource CompactBodyTextStyle}" />
+                                        </StackPanel>
+                                    </TreeViewItem>
+                                </DataTemplate>
+                            </TreeView.ItemTemplate>
+                        </TreeView>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- Sidebar Resize Grip -->
+            <controls:ResizeGrip
+                x:Name="SidebarResizeGrip"
+                Grid.Column="1"
+                AutomationProperties.Name="調整快速存取寬度"
+                ToolTipService.ToolTip="拖曳以調整快速存取寬度"
+                DragStarted="OnSidebarResizeStarted"
+                DragDelta="OnSidebarResizeDelta"
+                DragCompleted="OnPaneResizeCompleted" />
+
+            <!-- Left Explorer Pane -->
+            <controls:ExplorerPaneControl
+                x:Name="LeftPaneControl"
+                Grid.Column="2"
+                Pane="{x:Bind ViewModel.LeftPane, Mode=OneWay}"
+                ColumnLayout="{x:Bind ViewModel.ColumnLayout, Mode=OneWay}"
+                IsDualPaneActive="{x:Bind ViewModel.IsDualPaneEnabled, Mode=OneWay}" />
+
+            <!-- Right Explorer Pane (Dual Pane Mode) -->
+            <controls:ExplorerPaneControl
+                x:Name="RightPaneControl"
+                Grid.Column="3"
+                Margin="4,0,0,0"
+                Visibility="Collapsed"
+                Pane="{x:Bind ViewModel.RightPane, Mode=OneWay}"
+                ColumnLayout="{x:Bind ViewModel.ColumnLayout, Mode=OneWay}"
+                IsDualPaneActive="{x:Bind ViewModel.IsDualPaneEnabled, Mode=OneWay}" />
+
+            <!-- Preview Pane Resize Grip -->
+            <controls:ResizeGrip
+                x:Name="PreviewResizeGrip"
+                Grid.Column="4"
+                Visibility="Collapsed"
+                AutomationProperties.Name="調整預覽窗格寬度"
+                ToolTipService.ToolTip="拖曳以調整預覽窗格寬度"
+                DragStarted="OnPreviewResizeStarted"
+                DragDelta="OnPreviewResizeDelta"
+                DragCompleted="OnPaneResizeCompleted" />
+
+            <!-- Right Preview Pane -->
+            <controls:PreviewPaneControl
+                x:Name="PreviewPaneControl"
+                Grid.Column="5"
+                Visibility="Collapsed"
+                ViewModel="{x:Bind ViewModel.PreviewPane, Mode=OneWay}" />
+
+            <!-- Notification Banner -->
+            <Border
+                x:Name="BannerContainer"
+                Grid.Column="2"
+                Grid.ColumnSpan="2"
+                VerticalAlignment="Bottom"
+                HorizontalAlignment="Center"
+                Margin="0,0,0,8"
+                Background="{ThemeResource AppCardBackgroundBrush}"
+                BorderBrush="{ThemeResource AppBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource CompactCornerRadius}"
+                Visibility="Collapsed">
+                <InfoBar
+                    Background="{ThemeResource AppCardBackgroundBrush}"
+                    BorderThickness="0"
+                    Severity="Informational"
+                    IsOpen="{x:Bind ViewModel.IsBannerOpen, Mode=TwoWay}"
+                    Message="{x:Bind ViewModel.BannerMessage, Mode=OneWay}" />
+            </Border>
+        </Grid>
+
+        <!-- Compact Status Bar -->
+        <Grid
+            Grid.Row="4"
+            Padding="12,0"
+            Background="{ThemeResource AppCardBackgroundBrush}"
+            BorderBrush="{ThemeResource AppBorderBrush}"
+            BorderThickness="0,1,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                Grid.Column="0"
+                Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
+                Style="{StaticResource CompactCaptionTextStyle}" />
+            <TextBlock
+                Grid.Column="1"
+                Text="{x:Bind ViewModel.DriveFreeSpaceText, Mode=OneWay}"
+                Style="{StaticResource CompactCaptionTextStyle}" />
+        </Grid>
+    </Grid>
+</Window>

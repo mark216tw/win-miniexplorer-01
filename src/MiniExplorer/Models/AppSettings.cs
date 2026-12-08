@@ -1,0 +1,34 @@
+namespace Com.MiniExplorer.Models;
+
+public sealed class AppSettings
+{
+    public AppDisplayMode DisplayMode { get; set; } = AppDisplayMode.System;
+
+    public AppThemePreset ThemePreset { get; set; } = AppThemePreset.ClassicBlue;
+
+    public WindowStateSettings WindowState { get; set; } = new();
+
+    public double SidebarWidth { get; set; } = 204;
+
+    public double PreviewPaneWidth { get; set; } = 280;
+
+    public ColumnWidthsSettings ColumnWidths { get; set; } = new();
+
+    public bool IsDualPaneEnabled { get; set; }
+
+    public bool IsPreviewPaneVisible { get; set; }
+
+    public bool ShowHiddenFiles { get; set; }
+
+    public FileViewMode DefaultViewMode { get; set; } = FileViewMode.Details;
+
+    public List<TabSessionState> LeftPaneTabs { get; set; } = [];
+
+    public int LeftActiveTabIndex { get; set; }
+
+    public List<TabSessionState> RightPaneTabs { get; set; } = [];
+
+    public int RightActiveTabIndex { get; set; }
+
+    public List<BookmarkItem> Bookmarks { get; set; } = [];
+}

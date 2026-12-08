@@ -1,0 +1,24 @@
+# 將原始碼與文字檔統一為 LF，避免跨平台換行差異造成大量假異動
+* text=auto eol=lf
+
+# Windows 專用文字檔維持 CRLF，較符合 Windows 工具鏈習慣
+*.sln text eol=crlf
+*.csproj text eol=crlf
+*.props text eol=crlf
+*.targets text eol=crlf
+*.manifest text eol=crlf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 二進位資產不要進行換行轉換
+*.ico binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.zip binary
+*.dll binary
+*.exe binary
+*.pdb binary

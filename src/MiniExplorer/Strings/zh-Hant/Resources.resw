@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppTitle" xml:space="preserve"><value>mini檔案總管</value></data>
+  <data name="Toolbar_NewTab.ToolTipService.ToolTip" xml:space="preserve"><value>新增頁籤 (Ctrl+T)</value></data>
+  <data name="Toolbar_ReopenTab.ToolTipService.ToolTip" xml:space="preserve"><value>重新開啟剛關閉的頁籤 (Ctrl+Shift+T)</value></data>
+  <data name="Toolbar_PinBookmark.ToolTipService.ToolTip" xml:space="preserve"><value>將目前資料夾加入書籤列</value></data>
+  <data name="Toolbar_ImportBookmarks.Text" xml:space="preserve"><value>匯入書籤 (JSON)</value></data>
+  <data name="Toolbar_ExportBookmarks.Text" xml:space="preserve"><value>匯出書籤 (JSON)</value></data>
+  <data name="Toolbar_About.Text" xml:space="preserve"><value>關於 mini檔案總管</value></data>
+  <data name="Toolbar_DualPane.ToolTipService.ToolTip" xml:space="preserve"><value>切換雙窗格模式 (F3)</value></data>
+  <data name="Toolbar_PreviewPane.ToolTipService.ToolTip" xml:space="preserve"><value>切換右側預覽窗格 (Alt+P)</value></data>
+  <data name="Toolbar_ViewMode.ToolTipService.ToolTip" xml:space="preserve"><value>切換詳細資料／縮圖檢視</value></data>
+  <data name="Toolbar_HiddenFiles.ToolTipService.ToolTip" xml:space="preserve"><value>顯示隱藏檔</value></data>
+  <data name="Toolbar_Settings.ToolTipService.ToolTip" xml:space="preserve"><value>設定與主題</value></data>
+  <data name="Toolbar_More.ToolTipService.ToolTip" xml:space="preserve"><value>更多選項</value></data>
+  <data name="Nav_Back.ToolTipService.ToolTip" xml:space="preserve"><value>上一頁 (Alt+Left)</value></data>
+  <data name="Nav_Forward.ToolTipService.ToolTip" xml:space="preserve"><value>下一頁 (Alt+Right)</value></data>
+  <data name="Nav_Up.ToolTipService.ToolTip" xml:space="preserve"><value>上一層 (Alt+Up)</value></data>
+  <data name="Nav_Refresh.ToolTipService.ToolTip" xml:space="preserve"><value>重新整理 (F5)</value></data>
+  <data name="FilterBox.PlaceholderText" xml:space="preserve"><value>篩選檔名 (Ctrl+F)</value></data>
+  <data name="Column_Name.Text" xml:space="preserve"><value>名稱</value></data>
+  <data name="Column_DateModified.Text" xml:space="preserve"><value>修改日期</value></data>
+  <data name="Column_Type.Text" xml:space="preserve"><value>類型</value></data>
+  <data name="Column_Size.Text" xml:space="preserve"><value>大小</value></data>
+  <data name="EmptyFolderText.Text" xml:space="preserve"><value>這個資料夾是空的</value></data>
+  <data name="QuickAccessHeader.Text" xml:space="preserve"><value>快速存取</value></data>
+  <data name="DrivesHeader.Text" xml:space="preserve"><value>本機磁碟</value></data>
+  <data name="PreviewHeader.Text" xml:space="preserve"><value>預覽</value></data>
+  <data name="PreviewEmptyText.Text" xml:space="preserve"><value>選取檔案以檢視預覽與詳細資訊</value></data>
+  <data name="PreviewUnsupportedText.Text" xml:space="preserve"><value>此檔案類型不支援即時預覽</value></data>
+  <data name="Settings_Title" xml:space="preserve"><value>設定與外觀</value></data>
+  <data name="Settings_DisplayMode.Text" xml:space="preserve"><value>顯示模式</value></data>
+  <data name="Settings_ThemePreset.Text" xml:space="preserve"><value>主題色彩</value></data>
+  <data name="Settings_General.Text" xml:space="preserve"><value>一般偏好</value></data>
+  <data name="Settings_About.Text" xml:space="preserve"><value>關於 mini檔案總管</value></data>
+  <data name="Theme_ClassicBlue" xml:space="preserve"><value>經典藍</value></data>
+  <data name="Theme_EyeCareYellow" xml:space="preserve"><value>黃色護眼</value></data>
+  <data name="Theme_ForestGreen" xml:space="preserve"><value>森林綠</value></data>
+  <data name="Theme_TwilightPurple" xml:space="preserve"><value>暮色紫</value></data>
+  <data name="Theme_NeutralGray" xml:space="preserve"><value>中性灰</value></data>
+  <data name="DisplayMode_System" xml:space="preserve"><value>跟隨系統</value></data>
+  <data name="DisplayMode_Light" xml:space="preserve"><value>淺色</value></data>
+  <data name="DisplayMode_Dark" xml:space="preserve"><value>深色</value></data>
+  <data name="ConfirmDeleteTitle" xml:space="preserve"><value>確認永久刪除</value></data>
+  <data name="ConfirmDeletePrimary" xml:space="preserve"><value>永久刪除</value></data>
+  <data name="Dialog_Cancel" xml:space="preserve"><value>取消</value></data>
+  <data name="Dialog_Ok" xml:space="preserve"><value>確定</value></data>
+  <data name="Dialog_Close" xml:space="preserve"><value>關閉</value></data>
+</root>

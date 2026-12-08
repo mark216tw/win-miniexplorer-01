@@ -1,0 +1,636 @@
+using System.Collections.ObjectModel;
+using Com.MiniExplorer.Helpers;
+using Com.MiniExplorer.Models;
+using Com.MiniExplorer.Services;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+
+namespace Com.MiniExplorer.ViewModels;
+
+public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
+{
+    private readonly IFileSystemService _fileSystemService;
+    private readonly IShellIconService? _shellIconService;
+    private readonly ILogger _logger;
+    private readonly Action<Action> _uiDispatch;
+
+    private readonly Stack<string> _backHistory = new();
+    private readonly Stack<string> _forwardHistory = new();
+    private List<FileSystemItem> _allItems = [];
+    private CancellationTokenSource? _loadCts;
+    private CancellationTokenSource? _iconCts;
+    private IDisposable? _directoryWatcher;
+    private string? _watchedPath;
+    private bool _disposed;
+
+    public ExplorerTabViewModel(
+        IFileSystemService fileSystemService,
+        IShellIconService? shellIconService,
+        ILogger logger,
+        Action<Action>? uiDispatch = null)
+    {
+        _fileSystemService = fileSystemService;
+        _shellIconService = shellIconService;
+        _logger = logger;
+        _uiDispatch = uiDispatch ?? (action => action());
+    }
+
+    public RangeObservableCollection<FileSystemItem> Items { get; } = [];
+
+    public ObservableCollection<BreadcrumbSegment> Breadcrumbs { get; } = [];
+
+    [ObservableProperty]
+    public partial string CurrentPath { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditablePath { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string Title { get; set; } = "新頁籤";
+
+    [ObservableProperty]
+    public partial bool IsLocked { get; set; }
+
+    [ObservableProperty]
+    public partial string FilterText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial FileSortColumn SortColumn { get; set; } = FileSortColumn.Name;
+
+    [ObservableProperty]
+    public partial FileSortDirection SortDirection { get; set; } = FileSortDirection.Ascending;
+
+    public bool SortAscending => SortDirection == FileSortDirection.Ascending;
+
+    [ObservableProperty]
+    public partial FileViewMode ViewMode { get; set; } = FileViewMode.Details;
+
+    [ObservableProperty]
+    public partial bool ShowHiddenFiles { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLoading { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsEmpty { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasError { get; set; }
+
+    [ObservableProperty]
+    public partial string ErrorMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool CanGoBack { get; set; }
+
+    [ObservableProperty]
+    public partial bool CanGoForward { get; set; }
+
+    [ObservableProperty]
+    public partial bool CanGoUp { get; set; }
+
+    [ObservableProperty]
+    public partial FileSystemItem? SelectedItem { get; set; }
+
+    [ObservableProperty]
+    public partial int SelectedCount { get; set; }
+
+    [ObservableProperty]
+    public partial long SelectedBytes { get; set; }
+
+    public event EventHandler? NavigationCompleted;
+
+    partial void OnSortDirectionChanged(FileSortDirection value)
+    {
+        OnPropertyChanged(nameof(SortAscending));
+    }
+
+    partial void OnFilterTextChanged(string value)
+    {
+        ApplyFilterAndSort();
+    }
+
+    partial void OnShowHiddenFilesChanged(bool value)
+    {
+        if (!string.IsNullOrWhiteSpace(CurrentPath))
+        {
+            _ = RefreshAsync();
+        }
+    }
+
+    partial void OnViewModeChanged(FileViewMode value)
+    {
+        StartLazyIconLoading(forceReload: true);
+    }
+
+    [RelayCommand]
+    public async Task NavigateAsync(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        var normalized = path.Trim();
+        if (!string.IsNullOrEmpty(CurrentPath) &&
+            !string.Equals(CurrentPath, normalized, StringComparison.OrdinalIgnoreCase))
+        {
+            _backHistory.Push(CurrentPath);
+            _forwardHistory.Clear();
+        }
+
+        await LoadDirectoryInternalAsync(normalized);
+    }
+
+    [RelayCommand]
+    public async Task GoBackAsync()
+    {
+        if (_backHistory.Count == 0)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(CurrentPath))
+        {
+            _forwardHistory.Push(CurrentPath);
+        }
+
+        var previous = _backHistory.Pop();
+        await LoadDirectoryInternalAsync(previous);
+    }
+
+    [RelayCommand]
+    public async Task GoForwardAsync()
+    {
+        if (_forwardHistory.Count == 0)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(CurrentPath))
+        {
+            _backHistory.Push(CurrentPath);
+        }
+
+        var next = _forwardHistory.Pop();
+        await LoadDirectoryInternalAsync(next);
+    }
+
+    [RelayCommand]
+    public async Task GoUpAsync()
+    {
+        var parent = PathHelper.GetParentPath(CurrentPath);
+        if (!string.IsNullOrEmpty(parent))
+        {
+            await NavigateAsync(parent);
+        }
+    }
+
+    [RelayCommand]
+    public async Task RefreshAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(CurrentPath))
+        {
+            await LoadDirectoryInternalAsync(CurrentPath, isSilentRefresh: false);
+        }
+    }
+
+    [RelayCommand]
+    public void SortBy(FileSortColumn column)
+    {
+        if (SortColumn != column || SortDirection == FileSortDirection.None)
+        {
+            SortColumn = column;
+            SortDirection = FileSortDirection.Ascending;
+        }
+        else if (SortDirection == FileSortDirection.Ascending)
+        {
+            SortDirection = FileSortDirection.Descending;
+        }
+        else
+        {
+            SortDirection = FileSortDirection.None;
+        }
+
+        ApplyFilterAndSort();
+    }
+
+    [RelayCommand]
+    public void ToggleLock()
+    {
+        IsLocked = !IsLocked;
+    }
+
+    public void UpdateSelection(IReadOnlyList<FileSystemItem> selectedItems)
+    {
+        SelectedCount = selectedItems.Count;
+        SelectedBytes = selectedItems.Where(i => !i.IsDirectory && i.SizeBytes > 0).Sum(i => i.SizeBytes);
+        SelectedItem = selectedItems.Count == 1 ? selectedItems[0] : selectedItems.FirstOrDefault();
+    }
+
+    public string GetStatusSummary()
+    {
+        var totalText = $"共 {Items.Count} 個項目";
+        if (SelectedCount == 0)
+        {
+            return totalText;
+        }
+
+        return SelectedBytes > 0
+            ? $"{totalText} | 已選取 {SelectedCount} 個項目 ({ByteSizeFormatter.Format(SelectedBytes)})"
+            : $"{totalText} | 已選取 {SelectedCount} 個項目";
+    }
+
+    private async Task LoadDirectoryInternalAsync(string path, bool isSilentRefresh = false)
+    {
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = new CancellationTokenSource();
+        var token = _loadCts.Token;
+
+        var isSameDirectory = string.Equals(CurrentPath, path, StringComparison.OrdinalIgnoreCase);
+
+        if (!isSilentRefresh)
+        {
+            IsLoading = true;
+        }
+
+        HasError = false;
+        ErrorMessage = string.Empty;
+
+        try
+        {
+            var showHidden = ShowHiddenFiles;
+            var filterText = FilterText;
+            var sortColumn = SortColumn;
+            var sortDirection = SortDirection;
+            var largeIcons = ViewMode == FileViewMode.Thumbnails;
+
+            var loaded = await _fileSystemService.GetItemsAsync(path, showHidden, token);
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            var prepared = await Task.Run(() =>
+            {
+                token.ThrowIfCancellationRequested();
+                var sorted = FilterAndSortItems(loaded, filterText, sortColumn, sortDirection);
+                if (_shellIconService is not null)
+                {
+                    foreach (var item in sorted)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        item.Icon ??= _shellIconService.TryGetCachedIcon(item, largeIcons);
+                    }
+                }
+
+                return sorted;
+            }, token);
+
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (!isSameDirectory)
+            {
+                CurrentPath = path;
+                EditablePath = path;
+                Title = PathHelper.GetDisplayName(path);
+                SelectedItem = null;
+                SelectedCount = 0;
+                SelectedBytes = 0;
+
+                UpdateBreadcrumbs(path);
+                UpdateNavigationFlags();
+            }
+
+            _allItems = [.. loaded];
+
+            var sortOrFilterChanged = !string.Equals(filterText, FilterText, StringComparison.Ordinal)
+                || sortColumn != SortColumn
+                || sortDirection != SortDirection;
+
+            var finalResult = sortOrFilterChanged
+                ? FilterAndSortItems(_allItems, FilterText, SortColumn, SortDirection)
+                : prepared;
+
+            var itemsChanged = ApplyResult(finalResult, preserveExistingItems: isSameDirectory);
+            AttachWatcher(path);
+
+            if (!isSameDirectory || itemsChanged)
+            {
+                StartLazyIconLoading(forceReload: false);
+                NavigationCompleted?.Invoke(this, EventArgs.Empty);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "載入目錄失敗：{Path}", path);
+            HasError = true;
+            ErrorMessage = ex.Message;
+            _allItems = [];
+            Items.Clear();
+            IsEmpty = false;
+            UpdateNavigationFlags();
+        }
+        finally
+        {
+            if (!token.IsCancellationRequested && !isSilentRefresh)
+            {
+                IsLoading = false;
+            }
+        }
+    }
+
+    private bool ApplyFilterAndSort(bool preserveExistingItems = false)
+    {
+        var result = FilterAndSortItems(_allItems, FilterText, SortColumn, SortDirection);
+        return ApplyResult(result, preserveExistingItems);
+    }
+
+    private bool ApplyResult(List<FileSystemItem> result, bool preserveExistingItems)
+    {
+        bool changed;
+        if (preserveExistingItems)
+        {
+            changed = SyncItemsInPlace(result);
+        }
+        else
+        {
+            Items.ReplaceAll(result);
+            changed = true;
+        }
+
+        IsEmpty = !HasError && Items.Count == 0;
+        return changed;
+    }
+
+    private static List<FileSystemItem> FilterAndSortItems(
+        IReadOnlyList<FileSystemItem> source,
+        string filterText,
+        FileSortColumn sortColumn,
+        FileSortDirection sortDirection)
+    {
+        IEnumerable<FileSystemItem> query = source;
+        if (!string.IsNullOrWhiteSpace(filterText))
+        {
+            var keyword = filterText.Trim();
+            query = query.Where(i => i.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (sortDirection == FileSortDirection.None)
+        {
+            return query.ToList();
+        }
+
+        if (sortDirection == FileSortDirection.Ascending)
+        {
+            // Ascending: directories first, then files.
+            var ordered = query.OrderByDescending(i => i.IsDirectory);
+            ordered = sortColumn switch
+            {
+                FileSortColumn.DateModified => ordered.ThenBy(i => i.DateModified).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase),
+                FileSortColumn.Type => ordered.ThenBy(i => i.TypeDisplayName, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase),
+                FileSortColumn.Size => ordered.ThenBy(i => i.SizeBytes).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase),
+                _ => ordered.ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
+            };
+            return ordered.ToList();
+        }
+
+        // Descending: files first, then directories.
+        var descOrdered = query.OrderBy(i => i.IsDirectory);
+        descOrdered = sortColumn switch
+        {
+            FileSortColumn.DateModified => descOrdered.ThenByDescending(i => i.DateModified).ThenByDescending(i => i.Name, StringComparer.OrdinalIgnoreCase),
+            FileSortColumn.Type => descOrdered.ThenByDescending(i => i.TypeDisplayName, StringComparer.OrdinalIgnoreCase).ThenByDescending(i => i.Name, StringComparer.OrdinalIgnoreCase),
+            FileSortColumn.Size => descOrdered.ThenByDescending(i => i.SizeBytes).ThenByDescending(i => i.Name, StringComparer.OrdinalIgnoreCase),
+            _ => descOrdered.ThenByDescending(i => i.Name, StringComparer.OrdinalIgnoreCase)
+        };
+        return descOrdered.ToList();
+    }
+
+    private bool SyncItemsInPlace(List<FileSystemItem> result)
+    {
+        // Fast path: identical paths in identical order — update metadata in-place without touching ObservableCollection.
+        if (Items.Count == result.Count)
+        {
+            var sameOrder = true;
+            for (var i = 0; i < result.Count; i++)
+            {
+                if (!string.Equals(Items[i].FullPath, result[i].FullPath, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(Items[i].Name, result[i].Name, StringComparison.Ordinal)
+                    || Items[i].IsDirectory != result[i].IsDirectory)
+                {
+                    sameOrder = false;
+                    break;
+                }
+            }
+
+            if (sameOrder)
+            {
+                for (var i = 0; i < result.Count; i++)
+                {
+                    Items[i].UpdateMetadataFrom(result[i]);
+                }
+
+                return false;
+            }
+        }
+
+        var incomingPaths = new HashSet<string>(result.Select(i => i.FullPath), StringComparer.OrdinalIgnoreCase);
+        for (var i = Items.Count - 1; i >= 0; i--)
+        {
+            if (!incomingPaths.Contains(Items[i].FullPath))
+            {
+                Items.RemoveAt(i);
+            }
+        }
+
+        for (var targetIndex = 0; targetIndex < result.Count; targetIndex++)
+        {
+            var desired = result[targetIndex];
+            if (targetIndex < Items.Count &&
+                string.Equals(Items[targetIndex].FullPath, desired.FullPath, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(Items[targetIndex].Name, desired.Name, StringComparison.Ordinal) &&
+                Items[targetIndex].IsDirectory == desired.IsDirectory)
+            {
+                Items[targetIndex].UpdateMetadataFrom(desired);
+                continue;
+            }
+
+            var existingIndex = -1;
+            for (var j = targetIndex + 1; j < Items.Count; j++)
+            {
+                if (string.Equals(Items[j].FullPath, desired.FullPath, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(Items[j].Name, desired.Name, StringComparison.Ordinal) &&
+                    Items[j].IsDirectory == desired.IsDirectory)
+                {
+                    existingIndex = j;
+                    break;
+                }
+            }
+
+            if (existingIndex >= 0)
+            {
+                Items.Move(existingIndex, targetIndex);
+                Items[targetIndex].UpdateMetadataFrom(desired);
+            }
+            else
+            {
+                Items.Insert(targetIndex, desired);
+            }
+        }
+
+        return true;
+    }
+
+    private void UpdateBreadcrumbs(string path)
+    {
+        Breadcrumbs.Clear();
+        foreach (var segment in PathHelper.BuildBreadcrumbs(path))
+        {
+            Breadcrumbs.Add(segment);
+        }
+    }
+
+    private void UpdateNavigationFlags()
+    {
+        CanGoBack = _backHistory.Count > 0;
+        CanGoForward = _forwardHistory.Count > 0;
+        CanGoUp = PathHelper.GetParentPath(CurrentPath) is not null;
+    }
+
+    private void AttachWatcher(string path)
+    {
+        if (_directoryWatcher is not null &&
+            string.Equals(_watchedPath, path, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _directoryWatcher?.Dispose();
+        _watchedPath = path;
+        _directoryWatcher = _fileSystemService.WatchDirectory(path, () =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _uiDispatch(() =>
+            {
+                if (!_disposed && string.Equals(CurrentPath, path, StringComparison.OrdinalIgnoreCase))
+                {
+                    _ = LoadDirectoryInternalAsync(CurrentPath, isSilentRefresh: true);
+                }
+            });
+        });
+    }
+
+    private void StartLazyIconLoading(bool forceReload = false)
+    {
+        if (_shellIconService is null)
+        {
+            return;
+        }
+
+        var snapshot = forceReload
+            ? Items.ToList()
+            : Items.Where(i => i.Icon is null).ToList();
+
+        if (snapshot.Count == 0)
+        {
+            return;
+        }
+
+        _iconCts?.Cancel();
+        _iconCts?.Dispose();
+        _iconCts = new CancellationTokenSource();
+        var token = _iconCts.Token;
+        var large = ViewMode == FileViewMode.Thumbnails;
+
+        _ = LoadIconsSequentialAsync(snapshot, large, token);
+    }
+
+    private async Task LoadIconsSequentialAsync(
+        List<FileSystemItem> items,
+        bool large,
+        CancellationToken token)
+    {
+        if (_shellIconService is null)
+        {
+            return;
+        }
+
+        // Let the UI render the new directory listing immediately before fetching uncached icons.
+        await Task.Yield();
+
+        var syncBatchCount = 0;
+        foreach (var item in items)
+        {
+            if (token.IsCancellationRequested || _disposed)
+            {
+                return;
+            }
+
+            var cached = _shellIconService.TryGetCachedIcon(item, large);
+            if (cached is not null)
+            {
+                if (!ReferenceEquals(item.Icon, cached))
+                {
+                    item.Icon = cached;
+                }
+
+                if (++syncBatchCount >= 48)
+                {
+                    syncBatchCount = 0;
+                    await Task.Yield();
+                }
+
+                continue;
+            }
+
+            syncBatchCount = 0;
+            try
+            {
+                var icon = await _shellIconService.GetIconAsync(item, large, token);
+                if (icon is not null && !token.IsCancellationRequested)
+                {
+                    item.Icon = icon;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "延遲載入圖示略過：{Path}", item.FullPath);
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = null;
+        _iconCts?.Cancel();
+        _iconCts?.Dispose();
+        _iconCts = null;
+        _directoryWatcher?.Dispose();
+        _directoryWatcher = null;
+    }
+}

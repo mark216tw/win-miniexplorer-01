@@ -1,0 +1,464 @@
+<UserControl
+    x:Class="Com.MiniExplorer.Views.Controls.ExplorerPaneControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Com.MiniExplorer.Views.Controls"
+    xmlns:models="using:Com.MiniExplorer.Models"
+    xmlns:vm="using:Com.MiniExplorer.ViewModels">
+
+    <Border
+        x:Name="PaneBorder"
+        Background="{ThemeResource AppSurfaceBrush}"
+        BorderBrush="{ThemeResource AppBorderBrush}"
+        BorderThickness="1"
+        CornerRadius="{StaticResource CardCornerRadius}">
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Compact Multi-Tab Strip -->
+            <TabView
+                x:Name="PaneTabView"
+                Grid.Row="0"
+                TabWidthMode="SizeToContent"
+                CanReorderTabs="True"
+                CanDragTabs="False"
+                IsAddTabButtonVisible="True"
+                AddTabButtonClick="OnAddTabButtonClick"
+                TabCloseRequested="OnTabCloseRequested"
+                SelectionChanged="OnTabSelectionChanged"
+                TabItemsSource="{x:Bind Pane.Tabs, Mode=OneWay}"
+                SelectedItem="{x:Bind Pane.SelectedTab, Mode=TwoWay}">
+                <TabView.TabItemTemplate>
+                    <DataTemplate x:DataType="vm:ExplorerTabViewModel">
+                        <TabViewItem
+                            IsClosable="{x:Bind IsLocked, Mode=OneWay, Converter={StaticResource InverseBoolConverter}}"
+                            ToolTipService.ToolTip="{x:Bind CurrentPath, Mode=OneWay}"
+                            Tag="{x:Bind}">
+                            <TabViewItem.Header>
+                                <StackPanel
+                                    Orientation="Horizontal"
+                                    Spacing="4"
+                                    VerticalAlignment="Center"
+                                    ToolTipService.ToolTip="{x:Bind CurrentPath, Mode=OneWay}">
+                                    <FontIcon
+                                        Glyph="&#xE72E;"
+                                        FontSize="11"
+                                        Foreground="{ThemeResource AppAccentBrush}"
+                                        Visibility="{x:Bind IsLocked, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    <TextBlock
+                                        Text="{x:Bind Title, Mode=OneWay}"
+                                        FontSize="12"
+                                        MaxWidth="160"
+                                        TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </TabViewItem.Header>
+                            <TabViewItem.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Text="複製頁籤" Click="OnDuplicateTabMenuClick" Tag="{x:Bind}">
+                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="鎖定／解除鎖定頁籤" Click="OnToggleLockTabMenuClick" Tag="{x:Bind}">
+                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72E;" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="關閉其他頁籤" Click="OnCloseOtherTabsMenuClick" Tag="{x:Bind}" />
+                                    <MenuFlyoutItem Text="關閉頁籤" Click="OnCloseTabMenuClick" Tag="{x:Bind}" />
+                                </MenuFlyout>
+                            </TabViewItem.ContextFlyout>
+                        </TabViewItem>
+                    </DataTemplate>
+                </TabView.TabItemTemplate>
+            </TabView>
+
+            <!-- Compact Navigation, Address & Filter Bar -->
+            <Grid
+                Grid.Row="1"
+                Padding="4,4"
+                ColumnSpacing="4"
+                Background="{ThemeResource AppCardBackgroundBrush}"
+                BorderBrush="{ThemeResource AppBorderBrush}"
+                BorderThickness="0,1,0,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="180" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="2">
+                    <Button
+                        x:Uid="Nav_Back"
+                        AutomationProperties.Name="上一頁"
+                        Style="{StaticResource CompactIconButtonStyle}"
+                        IsEnabled="{x:Bind Pane.SelectedTab.CanGoBack, Mode=OneWay}"
+                        Click="OnBackClick">
+                        <FontIcon Glyph="&#xE72B;" FontSize="13" />
+                    </Button>
+                    <Button
+                        x:Uid="Nav_Forward"
+                        AutomationProperties.Name="下一頁"
+                        Style="{StaticResource CompactIconButtonStyle}"
+                        IsEnabled="{x:Bind Pane.SelectedTab.CanGoForward, Mode=OneWay}"
+                        Click="OnForwardClick">
+                        <FontIcon Glyph="&#xE72A;" FontSize="13" />
+                    </Button>
+                    <Button
+                        x:Uid="Nav_Up"
+                        AutomationProperties.Name="上一層"
+                        Style="{StaticResource CompactIconButtonStyle}"
+                        IsEnabled="{x:Bind Pane.SelectedTab.CanGoUp, Mode=OneWay}"
+                        Click="OnUpClick">
+                        <FontIcon Glyph="&#xE74A;" FontSize="13" />
+                    </Button>
+                    <Button
+                        x:Uid="Nav_Refresh"
+                        AutomationProperties.Name="重新整理"
+                        Style="{StaticResource CompactIconButtonStyle}"
+                        Click="OnRefreshClick">
+                        <FontIcon Glyph="&#xE72C;" FontSize="13" />
+                    </Button>
+                </StackPanel>
+
+                <!-- Breadcrumb / Editable Path -->
+                <Grid Grid.Column="1">
+                    <Border
+                        x:Name="BreadcrumbContainer"
+                        Background="{ThemeResource AppSurfaceBrush}"
+                        BorderBrush="{ThemeResource AppBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="6,0"
+                        Height="28"
+                        PointerPressed="OnBreadcrumbContainerPointerPressed">
+                        <BreadcrumbBar
+                            x:Name="PathBreadcrumbBar"
+                            VerticalAlignment="Center"
+                            ItemsSource="{x:Bind Pane.SelectedTab.Breadcrumbs, Mode=OneWay}"
+                            ItemClicked="OnBreadcrumbItemClicked">
+                            <BreadcrumbBar.ItemTemplate>
+                                <DataTemplate x:DataType="models:BreadcrumbSegment">
+                                    <TextBlock
+                                        Text="{x:Bind Name}"
+                                        FontSize="12"
+                                        Foreground="{ThemeResource AppTextPrimaryBrush}" />
+                                </DataTemplate>
+                            </BreadcrumbBar.ItemTemplate>
+                        </BreadcrumbBar>
+                    </Border>
+
+                    <TextBox
+                        x:Name="PathEditBox"
+                        Visibility="Collapsed"
+                        Height="28"
+                        MinHeight="28"
+                        Padding="6,3"
+                        FontSize="12"
+                        AutomationProperties.Name="路徑列"
+                        KeyDown="OnPathEditBoxKeyDown"
+                        LostFocus="OnPathEditBoxLostFocus" />
+                </Grid>
+
+                <!-- Instant Filter Box -->
+                <TextBox
+                    x:Name="FilterBox"
+                    x:Uid="FilterBox"
+                    Grid.Column="2"
+                    Height="28"
+                    MinHeight="28"
+                    Padding="6,3"
+                    FontSize="12"
+                    PlaceholderText="篩選檔名 (Ctrl+F)"
+                    AutomationProperties.Name="篩選檔名"
+                    Text="{x:Bind Pane.SelectedTab.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            </Grid>
+
+            <!-- Details Column Headers -->
+            <Border
+                x:Name="DetailsHeaderGrid"
+                Grid.Row="2"
+                Padding="8,2"
+                Background="{ThemeResource AppCardBackgroundBrush}"
+                BorderBrush="{ThemeResource AppBorderBrush}"
+                BorderThickness="0,0,0,1">
+                <StackPanel Orientation="Horizontal">
+                    <!-- Name Column Header -->
+                    <Grid Width="{x:Bind ColumnLayout.NameWidth, Mode=OneWay}">
+                        <Button
+                            x:Name="NameSortButton"
+                            AutomationProperties.Name="依名稱排序"
+                            Style="{StaticResource CompactColumnHeaderButtonStyle}"
+                            Margin="0,0,6,0"
+                            Click="OnSortNameClick">
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <TextBlock x:Name="NameColumnText" x:Uid="Column_Name" Text="名稱" />
+                                <FontIcon x:Name="NameSortIcon" Glyph="&#xE70E;" FontSize="10" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Border
+                            x:Name="NameSortIndicatorBar"
+                            Height="2"
+                            Margin="4,0,10,0"
+                            VerticalAlignment="Bottom"
+                            CornerRadius="1"
+                            Background="{ThemeResource AppAccentBrush}"
+                            Visibility="Collapsed" />
+                        <controls:ResizeGrip
+                            HorizontalAlignment="Right"
+                            AutomationProperties.Name="調整名稱欄寬"
+                            ToolTipService.ToolTip="拖曳以調整名稱欄寬"
+                            DragStarted="OnNameColumnResizeStarted"
+                            DragDelta="OnNameColumnResizeDelta"
+                            DragCompleted="OnColumnResizeCompleted" />
+                    </Grid>
+
+                    <!-- Date Modified Column Header -->
+                    <Grid Width="{x:Bind ColumnLayout.DateModifiedWidth, Mode=OneWay}">
+                        <Button
+                            x:Name="DateSortButton"
+                            AutomationProperties.Name="依修改日期排序"
+                            Style="{StaticResource CompactColumnHeaderButtonStyle}"
+                            Margin="0,0,6,0"
+                            Click="OnSortDateClick">
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <TextBlock x:Name="DateColumnText" x:Uid="Column_DateModified" Text="修改日期" />
+                                <FontIcon x:Name="DateSortIcon" Glyph="&#xE8CB;" FontSize="10" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Border
+                            x:Name="DateSortIndicatorBar"
+                            Height="2"
+                            Margin="4,0,10,0"
+                            VerticalAlignment="Bottom"
+                            CornerRadius="1"
+                            Background="{ThemeResource AppAccentBrush}"
+                            Visibility="Collapsed" />
+                        <controls:ResizeGrip
+                            HorizontalAlignment="Right"
+                            AutomationProperties.Name="調整修改日期欄寬"
+                            ToolTipService.ToolTip="拖曳以調整修改日期欄寬"
+                            DragStarted="OnDateColumnResizeStarted"
+                            DragDelta="OnDateColumnResizeDelta"
+                            DragCompleted="OnColumnResizeCompleted" />
+                    </Grid>
+
+                    <!-- Type Column Header -->
+                    <Grid Width="{x:Bind ColumnLayout.TypeWidth, Mode=OneWay}">
+                        <Button
+                            x:Name="TypeSortButton"
+                            AutomationProperties.Name="依類型排序"
+                            Style="{StaticResource CompactColumnHeaderButtonStyle}"
+                            Margin="0,0,6,0"
+                            Click="OnSortTypeClick">
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <TextBlock x:Name="TypeColumnText" x:Uid="Column_Type" Text="類型" />
+                                <FontIcon x:Name="TypeSortIcon" Glyph="&#xE8CB;" FontSize="10" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Border
+                            x:Name="TypeSortIndicatorBar"
+                            Height="2"
+                            Margin="4,0,10,0"
+                            VerticalAlignment="Bottom"
+                            CornerRadius="1"
+                            Background="{ThemeResource AppAccentBrush}"
+                            Visibility="Collapsed" />
+                        <controls:ResizeGrip
+                            HorizontalAlignment="Right"
+                            AutomationProperties.Name="調整類型欄寬"
+                            ToolTipService.ToolTip="拖曳以調整類型欄寬"
+                            DragStarted="OnTypeColumnResizeStarted"
+                            DragDelta="OnTypeColumnResizeDelta"
+                            DragCompleted="OnColumnResizeCompleted" />
+                    </Grid>
+
+                    <!-- Size Column Header -->
+                    <Grid Width="{x:Bind ColumnLayout.SizeWidth, Mode=OneWay}">
+                        <Button
+                            x:Name="SizeSortButton"
+                            AutomationProperties.Name="依大小排序"
+                            Style="{StaticResource CompactColumnHeaderButtonStyle}"
+                            HorizontalContentAlignment="Right"
+                            Margin="0,0,6,0"
+                            Click="OnSortSizeClick">
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <TextBlock x:Name="SizeColumnText" x:Uid="Column_Size" Text="大小" />
+                                <FontIcon x:Name="SizeSortIcon" Glyph="&#xE8CB;" FontSize="10" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Border
+                            x:Name="SizeSortIndicatorBar"
+                            Height="2"
+                            Margin="4,0,10,0"
+                            VerticalAlignment="Bottom"
+                            CornerRadius="1"
+                            Background="{ThemeResource AppAccentBrush}"
+                            Visibility="Collapsed" />
+                        <controls:ResizeGrip
+                            HorizontalAlignment="Right"
+                            AutomationProperties.Name="調整大小欄寬"
+                            ToolTipService.ToolTip="拖曳以調整大小欄寬"
+                            DragStarted="OnSizeColumnResizeStarted"
+                            DragDelta="OnSizeColumnResizeDelta"
+                            DragCompleted="OnColumnResizeCompleted" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- File List / Grid Area -->
+            <Grid
+                Grid.Row="3"
+                AllowDrop="True"
+                DragOver="OnAreaDragOver"
+                Drop="OnAreaDrop">
+
+                <!-- Details ListView -->
+                <ListView
+                    x:Name="DetailsListView"
+                    SelectionMode="Extended"
+                    IsItemClickEnabled="False"
+                    CanDragItems="True"
+                    ItemsSource="{x:Bind Pane.SelectedTab.Items, Mode=OneWay}"
+                    ItemContainerStyle="{StaticResource CompactListViewItemStyle}"
+                    SelectionChanged="OnFileSelectionChanged"
+                    Tapped="OnFileListTapped"
+                    DoubleTapped="OnFileDoubleTapped"
+                    RightTapped="OnFileListRightTapped"
+                    DragItemsStarting="OnFileDragItemsStarting">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="models:FileSystemItem">
+                            <StackPanel
+                                Orientation="Horizontal"
+                                Height="28"
+                                Padding="4,0"
+                                Opacity="{x:Bind ItemOpacity, Mode=OneWay}">
+                                <Grid
+                                    Width="{Binding NameWidth, Source={StaticResource SharedColumnLayout}}"
+                                    Padding="0,0,8,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="22" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid Grid.Column="0" Width="16" Height="16" HorizontalAlignment="Left">
+                                        <FontIcon
+                                            Glyph="{x:Bind Glyph}"
+                                            FontSize="14"
+                                            Foreground="{ThemeResource AppAccentBrush}"
+                                            Visibility="{x:Bind Icon, Mode=OneWay, Converter={StaticResource InverseNullToVisibilityConverter}}" />
+                                        <Image
+                                            Source="{x:Bind Icon, Mode=OneWay}"
+                                            Width="16"
+                                            Height="16"
+                                            Visibility="{x:Bind Icon, Mode=OneWay, Converter={StaticResource NullToVisibilityConverter}}" />
+                                    </Grid>
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Text="{x:Bind Name}"
+                                        Style="{StaticResource CompactBodyTextStyle}" />
+                                </Grid>
+
+                                <TextBlock
+                                    Width="{Binding DateModifiedWidth, Source={StaticResource SharedColumnLayout}}"
+                                    Padding="0,0,8,0"
+                                    Text="{x:Bind DateModifiedDisplay, Mode=OneWay}"
+                                    Style="{StaticResource CompactCaptionTextStyle}" />
+                                <TextBlock
+                                    Width="{Binding TypeWidth, Source={StaticResource SharedColumnLayout}}"
+                                    Padding="0,0,8,0"
+                                    Text="{x:Bind TypeDisplayName}"
+                                    Style="{StaticResource CompactCaptionTextStyle}" />
+                                <TextBlock
+                                    Width="{Binding SizeWidth, Source={StaticResource SharedColumnLayout}}"
+                                    Padding="0,0,8,0"
+                                    Text="{x:Bind SizeDisplay, Mode=OneWay}"
+                                    Style="{StaticResource CompactCaptionTextStyle}"
+                                    TextAlignment="Right" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+
+                <!-- Thumbnails GridView -->
+                <GridView
+                    x:Name="ThumbnailsGridView"
+                    Visibility="Collapsed"
+                    Padding="4"
+                    SelectionMode="Extended"
+                    CanDragItems="True"
+                    ItemsSource="{x:Bind Pane.SelectedTab.Items, Mode=OneWay}"
+                    SelectionChanged="OnFileSelectionChanged"
+                    Tapped="OnFileListTapped"
+                    DoubleTapped="OnFileDoubleTapped"
+                    RightTapped="OnFileListRightTapped"
+                    DragItemsStarting="OnFileDragItemsStarting">
+                    <GridView.ItemTemplate>
+                        <DataTemplate x:DataType="models:FileSystemItem">
+                            <StackPanel
+                                Width="88"
+                                Height="88"
+                                Padding="4"
+                                Spacing="4"
+                                HorizontalAlignment="Center"
+                                Opacity="{x:Bind ItemOpacity, Mode=OneWay}">
+                                <Grid Width="48" Height="48" HorizontalAlignment="Center">
+                                    <FontIcon
+                                        Glyph="{x:Bind Glyph}"
+                                        FontSize="36"
+                                        Foreground="{ThemeResource AppAccentBrush}"
+                                        Visibility="{x:Bind Icon, Mode=OneWay, Converter={StaticResource InverseNullToVisibilityConverter}}" />
+                                    <Image
+                                        Source="{x:Bind Icon, Mode=OneWay}"
+                                        Width="48"
+                                        Height="48"
+                                        Stretch="Uniform"
+                                        Visibility="{x:Bind Icon, Mode=OneWay, Converter={StaticResource NullToVisibilityConverter}}" />
+                                </Grid>
+                                <TextBlock
+                                    Text="{x:Bind Name}"
+                                    FontSize="11"
+                                    MaxLines="2"
+                                    TextAlignment="Center"
+                                    TextWrapping="WrapWholeWords"
+                                    TextTrimming="CharacterEllipsis"
+                                    Foreground="{ThemeResource AppTextPrimaryBrush}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </GridView.ItemTemplate>
+                </GridView>
+
+                <!-- Loading indicator -->
+                <ProgressRing
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Width="28"
+                    Height="28"
+                    IsActive="{x:Bind Pane.SelectedTab.IsLoading, Mode=OneWay}"
+                    Visibility="{x:Bind Pane.SelectedTab.IsLoading, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                <!-- Empty Folder State -->
+                <TextBlock
+                    x:Uid="EmptyFolderText"
+                    Text="這個資料夾是空的"
+                    IsHitTestVisible="False"
+                    Style="{StaticResource CompactCaptionTextStyle}"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Visibility="{x:Bind Pane.SelectedTab.IsEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                <!-- Error State -->
+                <InfoBar
+                    VerticalAlignment="Top"
+                    Margin="8"
+                    Severity="Error"
+                    IsClosable="False"
+                    Title="無法開啟目錄"
+                    Message="{x:Bind Pane.SelectedTab.ErrorMessage, Mode=OneWay}"
+                    IsOpen="{x:Bind Pane.SelectedTab.HasError, Mode=OneWay}" />
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>

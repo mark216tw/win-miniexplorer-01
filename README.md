@@ -1,0 +1,115 @@
+# mini檔案總管（MiniExplorer）
+
+一款為 Windows 11 打造的輕量級、高資訊密度多頁籤檔案總管，靈感來自
+[Explorer++](https://explorerplusplus.com/)，以 **.NET 10** 與 **WinUI 3** 開發。
+介面採緊湊的 4 DIP 格線設計，讓單一畫面能同時瀏覽更多檔案與資訊，適合需要高效率
+本機檔案操作的進階使用者。
+
+> 本專案以 MIT License 釋出，完全於本機運作，不收集、也不傳送任何個人資料。
+
+## 目錄
+
+- [主要功能](#主要功能)
+- [系統需求](#系統需求)
+- [下載與執行](#下載與執行)
+- [建置與測試](#建置與測試)
+- [專案結構](#專案結構)
+- [文件](#文件)
+- [授權與隱私](#授權與隱私)
+
+## 主要功能
+
+- **多頁籤瀏覽**：新增（`Ctrl+T`）、關閉（`Ctrl+W`）、復原剛關閉頁籤
+  （`Ctrl+Shift+T`）、複製頁籤、鎖定頁籤、拖曳排序，並於啟動時還原上次工作階段。
+- **雙窗格模式**：按 `F3` 或工具列切換左右雙窗格，各自維護獨立頁籤組與焦點邊框，
+  支援跨窗格複製／移動。
+- **緊湊型高資訊密度介面**：依 4 DIP 格線設計工具列、書籤列與 28 DIP 檔案清單列高，
+  同畫面可檢視更多項目。
+- **書籤列與 JSON 匯入／匯出**：一鍵釘選目前資料夾，中鍵在新頁籤開啟，支援匯出／
+  匯入 JSON 書籤（合併去重或取代模式）。
+- **右側預覽窗格**：按 `Alt+P` 切換，即時預覽常見圖片與純文字／程式碼檔案
+  （自動安全截斷 64 KB），並顯示檔案中繼資料。
+- **獨立顯示模式與 5 款主題**：支援跟隨系統／淺色／深色，搭配「經典藍、黃色護眼、
+  森林綠、暮色紫、中性灰」5 款主題即時切換。
+- **完整檔案操作與互通**：系統原生圖示延遲載入快取、與 Windows 檔案總管互通的
+  剪貼簿（複製／剪下／貼上）、拖放、重新命名（`F2`）、資源回收筒刪除（`Delete`）、
+  永久刪除二次確認（`Shift+Delete`）、`FileSystemWatcher` 即時同步。
+- **更完整的右鍵選單**：開啟方式、在另一窗格開啟、加入書籤列、貼上到此資料夾、
+  複製路徑（`Ctrl+Shift+C`）、在此開啟終端機、內容（`Alt+Enter`）等。
+- **視窗狀態與本機設定**：自動記憶視窗位置、大小與最大化狀態（含多螢幕邊界防呆），
+  設定儲存於 `%AppData%\MiniExplorer\settings.json`。
+
+## 系統需求
+
+| 項目 | 需求 |
+| --- | --- |
+| 作業系統 | Windows 11（Build 22000 以上） |
+| 架構 | x64（不支援 ARM64） |
+| 執行階段 | .NET 10 Desktop Runtime（非 Self-Contained 版本） |
+| 開發工具 | .NET 10 SDK、Windows App SDK |
+
+## 下載與執行
+
+1. 前往本專案的 **Releases** 頁面，下載 `MiniExplorer-v<版本>-win-x64.zip`。
+2. 解壓縮至任意資料夾（例如 `C:\Tools\MiniExplorer`）。
+3. 先安裝 [.NET 10 Desktop Runtime（x64）](https://dotnet.microsoft.com/download/dotnet/10.0)，
+   再執行 `MiniExplorer.exe`。
+
+> 本版本為 **非 Self-Contained**（framework-dependent）發行，需作業系統已安裝 .NET 10
+> 桌面執行階段；Windows App SDK 執行階段已隨發行檔一併封裝，無需另外安裝。
+>
+> 本專案**不提供安裝檔（MSIX／Installer）**，僅提供可攜式 zip。
+
+## 建置與測試
+
+```powershell
+# 還原與建置（Debug / x64）
+dotnet build MiniExplorer.sln -c Debug -p:Platform=x64
+
+# 執行單元測試
+dotnet test tests/MiniExplorer.Tests/MiniExplorer.Tests.csproj -c Debug -p:Platform=x64
+
+# 啟動應用程式（Debug）
+dotnet run --project src/MiniExplorer/MiniExplorer.csproj -c Debug -p:Platform=x64
+
+# 發行 x64 非 Self-Contained 可攜版本
+dotnet publish src/MiniExplorer/MiniExplorer.csproj -c Release -r win-x64 `
+  --self-contained false -p:Platform=x64 -p:WindowsPackageType=None -o publish/win-x64
+```
+
+更完整的建置、測試與發行流程請參閱 [docs/BUILD.md](docs/BUILD.md)。
+
+## 專案結構
+
+```
+MiniExplorer.sln
+Directory.Build.props        # 共用編譯設定（版本、TFM、警告視為錯誤）
+Directory.Packages.props     # Central Package Management
+src/MiniExplorer/            # 應用程式（WinUI 3 非封裝）
+  Views/                     # MainWindow 與使用者控制項
+  ViewModels/                # MVVM ViewModel
+  Models/                    # 資料模型與設定結構
+  Services/                  # 檔案系統、Shell 互通、主題、設定等服務
+  Helpers/                   # 轉換器、格式化與共用工具
+  Strings/zh-Hant/           # 繁體中文資源（.resw）
+  Styles/                    # 共用樣式與 5 款主題字典
+  Assets/                    # 應用程式圖示
+tests/MiniExplorer.Tests/    # xUnit 單元測試
+docs/                        # 使用、架構、設計與建置文件
+```
+
+## 文件
+
+- [使用指南](docs/USER_GUIDE.md)：功能操作、鍵盤快捷鍵與疑難排解。
+- [系統架構與技術文件](docs/ARCHITECTURE.md)：分層架構、相依注入、執行緒模型與資料流。
+- [系統設計文件](docs/DESIGN.md)：模組職責、資料模型、設定結構、主題與效能設計。
+- [建置與發行指南](docs/BUILD.md)：環境建置、測試、發行與 GitHub Release 流程。
+- [開發紀錄](docs/DEV_LOG.md)：逐版開發歷程與問題解法。
+- [版本異動](CHANGELOG.md) 與 [發行說明](RELEASE_NOTES.md)。
+
+## 授權與隱私
+
+- 本專案採用 [MIT License](LICENSE)。
+- 所有檔案操作與設定皆於本機完成，不進行網路傳輸、不收集遙測或個人資料。
+- 設定與書籤僅儲存於 `%AppData%\MiniExplorer\settings.json`。
+- 安全性問題回報方式請參閱 [SECURITY.md](SECURITY.md)。

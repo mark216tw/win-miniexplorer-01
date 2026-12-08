@@ -1,0 +1,563 @@
+using Com.MiniExplorer.Models;
+using Com.MiniExplorer.Services;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+
+namespace Com.MiniExplorer.ViewModels;
+
+public sealed partial class MainViewModel : ObservableObject, IDisposable
+{
+    private readonly ISettingsService _settingsService;
+    private readonly IFileSystemService _fileSystemService;
+    private readonly IFileOperationService _fileOperationService;
+    private readonly IShellIconService _shellIconService;
+    private readonly IThemeService _themeService;
+    private readonly ILogger<MainViewModel> _logger;
+
+    public const double MinSidebarWidth = 140;
+    public const double MaxSidebarWidth = 480;
+    public const double MinPreviewPaneWidth = 180;
+    public const double MaxPreviewPaneWidth = 640;
+    public static readonly TimeSpan DefaultBannerAutoHideDelay = TimeSpan.FromSeconds(3);
+
+    private AppSettings _settings = new();
+    private Action<Action>? _uiDispatch;
+    private CancellationTokenSource? _bannerDismissCts;
+    private CancellationTokenSource? _driveSpaceCts;
+    private string? _lastDriveSpacePath;
+    private bool _isInitialized;
+    private bool _disposed;
+
+    public MainViewModel(
+        ISettingsService settingsService,
+        IFileSystemService fileSystemService,
+        IFileOperationService fileOperationService,
+        IShellIconService shellIconService,
+        IThemeService themeService,
+        FolderTreeViewModel folderTree,
+        BookmarksBarViewModel bookmarksBar,
+        PreviewPaneViewModel previewPane,
+        SettingsViewModel settingsViewModel,
+        ColumnLayoutViewModel columnLayout,
+        ILogger<MainViewModel> logger)
+    {
+        _settingsService = settingsService;
+        _fileSystemService = fileSystemService;
+        _fileOperationService = fileOperationService;
+        _shellIconService = shellIconService;
+        _themeService = themeService;
+        _logger = logger;
+
+        FolderTree = folderTree;
+        BookmarksBar = bookmarksBar;
+        PreviewPane = previewPane;
+        Settings = settingsViewModel;
+        ColumnLayout = columnLayout;
+
+        LeftPane = new ExplorerPaneViewModel("Left", _fileSystemService, _shellIconService, _logger);
+        RightPane = new ExplorerPaneViewModel("Right", _fileSystemService, _shellIconService, _logger);
+        ActivePane = LeftPane;
+        LeftPane.IsActive = true;
+
+        BookmarksBar.BookmarksChanged += (_, _) => _ = SaveSettingsAsync();
+        Settings.SettingsChanged += OnSettingsViewModelChanged;
+        LeftPane.SelectedTabChanged += (_, _) => UpdateStatusFromActivePane();
+        RightPane.SelectedTabChanged += (_, _) => UpdateStatusFromActivePane();
+    }
+
+    public FolderTreeViewModel FolderTree { get; }
+
+    public BookmarksBarViewModel BookmarksBar { get; }
+
+    public PreviewPaneViewModel PreviewPane { get; }
+
+    public SettingsViewModel Settings { get; }
+
+    public ColumnLayoutViewModel ColumnLayout { get; }
+
+    public ExplorerPaneViewModel LeftPane { get; private set; }
+
+    public ExplorerPaneViewModel RightPane { get; private set; }
+
+    public AppSettings CurrentSettings => _settings;
+
+    [ObservableProperty]
+    public partial ExplorerPaneViewModel ActivePane { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsDualPaneEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsPreviewPaneVisible { get; set; }
+
+    [ObservableProperty]
+    public partial double SidebarWidth { get; set; } = 204;
+
+    [ObservableProperty]
+    public partial double PreviewPaneWidth { get; set; } = 280;
+
+    [ObservableProperty]
+    public partial bool ShowHiddenFiles { get; set; }
+
+    [ObservableProperty]
+    public partial FileViewMode CurrentViewMode { get; set; } = FileViewMode.Details;
+
+    [ObservableProperty]
+    public partial string StatusText { get; set; } = "就緒";
+
+    [ObservableProperty]
+    public partial string DriveFreeSpaceText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string BannerMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsBannerOpen { get; set; }
+
+    public ExplorerPaneViewModel InactivePane => ReferenceEquals(ActivePane, LeftPane) ? RightPane : LeftPane;
+
+    public ExplorerTabViewModel? ActiveTab => ActivePane.SelectedTab;
+
+    public TimeSpan BannerAutoHideDelay { get; set; } = DefaultBannerAutoHideDelay;
+
+    public void ConfigureDispatcher(Action<Action> uiDispatch)
+    {
+        _uiDispatch = uiDispatch;
+        LeftPane.Dispose();
+        RightPane.Dispose();
+
+        LeftPane = new ExplorerPaneViewModel("Left", _fileSystemService, _shellIconService, _logger, uiDispatch);
+        RightPane = new ExplorerPaneViewModel("Right", _fileSystemService, _shellIconService, _logger, uiDispatch);
+
+        LeftPane.SelectedTabChanged += (_, _) => UpdateStatusFromActivePane();
+        RightPane.SelectedTabChanged += (_, _) => UpdateStatusFromActivePane();
+
+        ActivePane = LeftPane;
+        LeftPane.IsActive = true;
+        RightPane.IsActive = false;
+
+        OnPropertyChanged(nameof(LeftPane));
+        OnPropertyChanged(nameof(RightPane));
+    }
+
+    public AppSettings PreloadSettings()
+    {
+        _settings = _settingsService.Load();
+        ApplyVisualSettings(_settings);
+        return _settings;
+    }
+
+    public async Task<AppSettings> InitializeAsync(AppSettings? preloadedSettings = null)
+    {
+        if (preloadedSettings is null)
+        {
+            _settings = await _settingsService.LoadAsync();
+            ApplyVisualSettings(_settings);
+        }
+        else
+        {
+            _settings = preloadedSettings;
+        }
+
+        BookmarksBar.Load(_settings.Bookmarks);
+        FolderTree.ShowHiddenFiles = _settings.ShowHiddenFiles;
+
+        LeftPane.ShowHiddenFiles = _settings.ShowHiddenFiles;
+        LeftPane.DefaultViewMode = _settings.DefaultViewMode;
+        RightPane.ShowHiddenFiles = _settings.ShowHiddenFiles;
+        RightPane.DefaultViewMode = _settings.DefaultViewMode;
+
+        await FolderTree.InitializeAsync();
+        await LeftPane.RestoreSessionAsync(_settings.LeftPaneTabs, _settings.LeftActiveTabIndex);
+
+        if (_settings.IsDualPaneEnabled || _settings.RightPaneTabs.Count > 0)
+        {
+            await RightPane.RestoreSessionAsync(_settings.RightPaneTabs, _settings.RightActiveTabIndex);
+        }
+
+        _isInitialized = true;
+        UpdateStatusFromActivePane();
+        return _settings;
+    }
+
+    private void ApplyVisualSettings(AppSettings settings)
+    {
+        Settings.LoadFrom(settings);
+
+        IsDualPaneEnabled = settings.IsDualPaneEnabled;
+        IsPreviewPaneVisible = settings.IsPreviewPaneVisible;
+        SidebarWidth = Math.Clamp(settings.SidebarWidth, MinSidebarWidth, MaxSidebarWidth);
+        PreviewPaneWidth = Math.Clamp(settings.PreviewPaneWidth, MinPreviewPaneWidth, MaxPreviewPaneWidth);
+        ColumnLayout.LoadFrom(settings.ColumnWidths);
+        ShowHiddenFiles = settings.ShowHiddenFiles;
+        CurrentViewMode = settings.DefaultViewMode;
+        PreviewPane.IsVisible = settings.IsPreviewPaneVisible;
+
+        _themeService.ApplyTheme(settings.DisplayMode, settings.ThemePreset);
+    }
+
+    public void SetActivePane(ExplorerPaneViewModel pane)
+    {
+        if (ReferenceEquals(ActivePane, pane))
+        {
+            return;
+        }
+
+        ActivePane.IsActive = false;
+        ActivePane = pane;
+        ActivePane.IsActive = true;
+        OnPropertyChanged(nameof(InactivePane));
+        OnPropertyChanged(nameof(ActiveTab));
+        UpdateStatusFromActivePane();
+    }
+
+    [RelayCommand]
+    public async Task ToggleDualPaneAsync()
+    {
+        IsDualPaneEnabled = !IsDualPaneEnabled;
+        if (IsDualPaneEnabled && RightPane.Tabs.Count == 0)
+        {
+            var initialPath = LeftPane.SelectedTab?.CurrentPath ?? _fileSystemService.GetDefaultStartPath();
+            await RightPane.OpenNewTabAsync(initialPath);
+        }
+        else if (!IsDualPaneEnabled)
+        {
+            SetActivePane(LeftPane);
+        }
+
+        await SaveSettingsAsync();
+    }
+
+    [RelayCommand]
+    public async Task TogglePreviewPaneAsync()
+    {
+        IsPreviewPaneVisible = !IsPreviewPaneVisible;
+        PreviewPane.IsVisible = IsPreviewPaneVisible;
+        await PreviewPane.UpdateSelectionAsync(ActiveTab?.SelectedItem);
+        await SaveSettingsAsync();
+    }
+
+    [RelayCommand]
+    public async Task ToggleHiddenFilesAsync()
+    {
+        ShowHiddenFiles = !ShowHiddenFiles;
+        Settings.ShowHiddenFiles = ShowHiddenFiles;
+        FolderTree.ShowHiddenFiles = ShowHiddenFiles;
+        LeftPane.ShowHiddenFiles = ShowHiddenFiles;
+        RightPane.ShowHiddenFiles = ShowHiddenFiles;
+        await SaveSettingsAsync();
+    }
+
+    [RelayCommand]
+    public void ToggleViewMode()
+    {
+        var next = CurrentViewMode == FileViewMode.Details
+            ? FileViewMode.Thumbnails
+            : FileViewMode.Details;
+        CurrentViewMode = next;
+        if (ActiveTab is not null)
+        {
+            ActiveTab.ViewMode = next;
+        }
+    }
+
+    [RelayCommand]
+    public async Task PinCurrentFolderAsync()
+    {
+        var currentPath = ActiveTab?.CurrentPath;
+        if (string.IsNullOrWhiteSpace(currentPath))
+        {
+            return;
+        }
+
+        if (BookmarksBar.AddBookmark(currentPath))
+        {
+            ShowBanner($"已將「{ActiveTab?.Title}」加入書籤列。");
+            await SaveSettingsAsync();
+        }
+        else
+        {
+            ShowBanner("此資料夾已在書籤列中。");
+        }
+    }
+
+    public async Task CopyOrMoveToOtherPaneAsync(IReadOnlyList<string> sourcePaths, bool isMove)
+    {
+        if (!IsDualPaneEnabled || sourcePaths.Count == 0)
+        {
+            return;
+        }
+
+        var targetDir = InactivePane.SelectedTab?.CurrentPath;
+        if (string.IsNullOrWhiteSpace(targetDir))
+        {
+            return;
+        }
+
+        try
+        {
+            if (isMove)
+            {
+                await _fileOperationService.MoveItemsAsync(sourcePaths, targetDir);
+                ShowBanner($"已移動 {sourcePaths.Count} 個項目至另一窗格。");
+            }
+            else
+            {
+                await _fileOperationService.CopyItemsAsync(sourcePaths, targetDir);
+                ShowBanner($"已複製 {sourcePaths.Count} 個項目至另一窗格。");
+            }
+
+            if (ActiveTab is not null)
+            {
+                await ActiveTab.RefreshAsync();
+            }
+
+            if (InactivePane.SelectedTab is not null)
+            {
+                await InactivePane.SelectedTab.RefreshAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "跨窗格檔案操作失敗。");
+            ShowBanner($"檔案操作失敗：{ex.Message}");
+        }
+    }
+
+    public void UpdateStatusFromActivePane()
+    {
+        var tab = ActivePane.SelectedTab;
+        if (tab is null)
+        {
+            StatusText = "就緒";
+            DriveFreeSpaceText = string.Empty;
+            _lastDriveSpacePath = null;
+            return;
+        }
+
+        CurrentViewMode = tab.ViewMode;
+        StatusText = tab.GetStatusSummary();
+        UpdateDriveFreeSpaceAsync(tab.CurrentPath);
+        _ = PreviewPane.UpdateSelectionAsync(tab.SelectedItem);
+    }
+
+    private void UpdateDriveFreeSpaceAsync(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            DriveFreeSpaceText = string.Empty;
+            _lastDriveSpacePath = null;
+            return;
+        }
+
+        if (string.Equals(_lastDriveSpacePath, path, StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrEmpty(DriveFreeSpaceText))
+        {
+            return;
+        }
+
+        _lastDriveSpacePath = path;
+        _driveSpaceCts?.Cancel();
+        _driveSpaceCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _driveSpaceCts = cts;
+        var token = cts.Token;
+
+        _ = Task.Run(() =>
+        {
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            var display = _fileSystemService.GetDriveFreeSpaceDisplay(path) ?? string.Empty;
+            if (token.IsCancellationRequested || _disposed)
+            {
+                return;
+            }
+
+            Action apply = () =>
+            {
+                if (!token.IsCancellationRequested && !_disposed &&
+                    string.Equals(_lastDriveSpacePath, path, StringComparison.OrdinalIgnoreCase))
+                {
+                    DriveFreeSpaceText = display;
+                }
+            };
+
+            if (_uiDispatch is not null)
+            {
+                _uiDispatch(apply);
+            }
+            else
+            {
+                apply();
+            }
+        }, token);
+    }
+
+    public void ShowBanner(string message)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        CancelBannerDismissTimer();
+        BannerMessage = message;
+        IsBannerOpen = true;
+
+        if (BannerAutoHideDelay <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _bannerDismissCts = cts;
+        _ = AutoDismissBannerAsync(cts, BannerAutoHideDelay);
+    }
+
+    partial void OnIsBannerOpenChanged(bool value)
+    {
+        if (!value)
+        {
+            CancelBannerDismissTimer();
+        }
+    }
+
+    private async Task AutoDismissBannerAsync(CancellationTokenSource cts, TimeSpan delay)
+    {
+        try
+        {
+            await Task.Delay(delay, cts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (_disposed || !ReferenceEquals(_bannerDismissCts, cts))
+        {
+            return;
+        }
+
+        Action dismiss = () =>
+        {
+            if (!_disposed && ReferenceEquals(_bannerDismissCts, cts))
+            {
+                IsBannerOpen = false;
+            }
+        };
+
+        if (_uiDispatch is not null)
+        {
+            _uiDispatch(dismiss);
+        }
+        else
+        {
+            dismiss();
+        }
+    }
+
+    private void CancelBannerDismissTimer()
+    {
+        var previous = Interlocked.Exchange(ref _bannerDismissCts, null);
+        if (previous is not null)
+        {
+            try
+            {
+                previous.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            finally
+            {
+                previous.Dispose();
+            }
+        }
+    }
+
+    public async Task SaveSettingsAsync(WindowStateSettings? windowState = null)
+    {
+        if (!_isInitialized)
+        {
+            return;
+        }
+
+        PopulateSettings(windowState);
+        await _settingsService.SaveAsync(_settings);
+    }
+
+    public void SaveSettingsSync(WindowStateSettings? windowState = null)
+    {
+        if (!_isInitialized)
+        {
+            return;
+        }
+
+        PopulateSettings(windowState);
+        _settingsService.Save(_settings);
+    }
+
+    private void PopulateSettings(WindowStateSettings? windowState)
+    {
+        _settings.DisplayMode = Settings.DisplayMode;
+        _settings.ThemePreset = Settings.ThemePreset;
+        _settings.ShowHiddenFiles = ShowHiddenFiles;
+        _settings.DefaultViewMode = Settings.DefaultViewMode;
+        _settings.IsDualPaneEnabled = IsDualPaneEnabled;
+        _settings.IsPreviewPaneVisible = IsPreviewPaneVisible;
+        _settings.SidebarWidth = Math.Clamp(SidebarWidth, MinSidebarWidth, MaxSidebarWidth);
+        _settings.PreviewPaneWidth = Math.Clamp(PreviewPaneWidth, MinPreviewPaneWidth, MaxPreviewPaneWidth);
+        _settings.ColumnWidths = ColumnLayout.Export();
+        _settings.Bookmarks = BookmarksBar.Bookmarks.ToList();
+        _settings.LeftPaneTabs = LeftPane.ExportSession();
+        _settings.LeftActiveTabIndex = LeftPane.SelectedTab is null ? 0 : Math.Max(0, LeftPane.Tabs.IndexOf(LeftPane.SelectedTab));
+        _settings.RightPaneTabs = RightPane.ExportSession();
+        _settings.RightActiveTabIndex = RightPane.SelectedTab is null ? 0 : Math.Max(0, RightPane.Tabs.IndexOf(RightPane.SelectedTab));
+
+        if (windowState is not null)
+        {
+            _settings.WindowState = windowState;
+        }
+    }
+
+    private void OnSettingsViewModelChanged(object? sender, EventArgs e)
+    {
+        if (!_isInitialized)
+        {
+            return;
+        }
+
+        if (ShowHiddenFiles != Settings.ShowHiddenFiles)
+        {
+            ShowHiddenFiles = Settings.ShowHiddenFiles;
+            FolderTree.ShowHiddenFiles = ShowHiddenFiles;
+            LeftPane.ShowHiddenFiles = ShowHiddenFiles;
+            RightPane.ShowHiddenFiles = ShowHiddenFiles;
+        }
+
+        LeftPane.DefaultViewMode = Settings.DefaultViewMode;
+        RightPane.DefaultViewMode = Settings.DefaultViewMode;
+        _ = SaveSettingsAsync();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        CancelBannerDismissTimer();
+        _driveSpaceCts?.Cancel();
+        _driveSpaceCts?.Dispose();
+        _driveSpaceCts = null;
+        LeftPane.Dispose();
+        RightPane.Dispose();
+        PreviewPane.Dispose();
+    }
+}

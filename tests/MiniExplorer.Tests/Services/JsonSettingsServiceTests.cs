@@ -1,0 +1,133 @@
+using Com.MiniExplorer.Models;
+using Com.MiniExplorer.Services;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace Com.MiniExplorer.Tests.Services;
+
+public sealed class JsonSettingsServiceTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public JsonSettingsServiceTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "MiniExplorerTests_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    [Fact]
+    public async Task SaveAndLoadAsync_RoundTripsSettings()
+    {
+        var filePath = Path.Combine(_tempDir, "settings.json");
+        var service = new JsonSettingsService(NullLogger<JsonSettingsService>.Instance, filePath);
+
+        var original = new AppSettings
+        {
+            DisplayMode = AppDisplayMode.Dark,
+            ThemePreset = AppThemePreset.EyeCareYellow,
+            IsDualPaneEnabled = true,
+            IsPreviewPaneVisible = true,
+            ShowHiddenFiles = true,
+            SidebarWidth = 248,
+            PreviewPaneWidth = 340,
+            ColumnWidths = new ColumnWidthsSettings
+            {
+                NameWidth = 360,
+                DateModifiedWidth = 150,
+                TypeWidth = 120,
+                SizeWidth = 96
+            },
+            WindowState = new WindowStateSettings { X = 100, Y = 80, Width = 1400, Height = 900, IsMaximized = false },
+            Bookmarks = [new BookmarkItem { Name = "Work", Path = @"C:\Work" }]
+        };
+
+        await service.SaveAsync(original);
+        var loaded = await service.LoadAsync();
+
+        Assert.Equal(AppDisplayMode.Dark, loaded.DisplayMode);
+        Assert.Equal(AppThemePreset.EyeCareYellow, loaded.ThemePreset);
+        Assert.True(loaded.IsDualPaneEnabled);
+        Assert.True(loaded.IsPreviewPaneVisible);
+        Assert.True(loaded.ShowHiddenFiles);
+        Assert.Equal(248, loaded.SidebarWidth);
+        Assert.Equal(340, loaded.PreviewPaneWidth);
+        Assert.Equal(360, loaded.ColumnWidths.NameWidth);
+        Assert.Equal(150, loaded.ColumnWidths.DateModifiedWidth);
+        Assert.Equal(120, loaded.ColumnWidths.TypeWidth);
+        Assert.Equal(96, loaded.ColumnWidths.SizeWidth);
+        Assert.Equal(1400, loaded.WindowState.Width);
+        Assert.Single(loaded.Bookmarks);
+        Assert.Equal("Work", loaded.Bookmarks[0].Name);
+
+        // Verify synchronous Save (used during window close) also round-trips cleanly
+        original.SidebarWidth = 210;
+        service.Save(original);
+        var loadedSync = await service.LoadAsync();
+        Assert.Equal(210, loadedSync.SidebarWidth);
+    }
+
+    [Fact]
+    public async Task LoadAsync_CorruptJson_ReturnsDefaultsAndBacksUpFile()
+    {
+        var filePath = Path.Combine(_tempDir, "settings.json");
+        await File.WriteAllTextAsync(filePath, "{ invalid json !!!");
+
+        var service = new JsonSettingsService(NullLogger<JsonSettingsService>.Instance, filePath);
+        var loaded = await service.LoadAsync();
+
+        Assert.NotNull(loaded);
+        Assert.Equal(AppDisplayMode.System, loaded.DisplayMode);
+        Assert.True(Directory.GetFiles(_tempDir, "settings.json.corrupt.*.bak").Length > 0);
+    }
+
+    [Fact]
+    public async Task ExportAndImportBookmarksAsync_MergeDeduplicatesAndReplaceOverwrites()
+    {
+        var settingsPath = Path.Combine(_tempDir, "settings.json");
+        var exportPath = Path.Combine(_tempDir, "bookmarks.json");
+        var service = new JsonSettingsService(NullLogger<JsonSettingsService>.Instance, settingsPath);
+
+        var exported = new List<BookmarkItem>
+        {
+            new() { Name = "Alpha", Path = @"C:\Alpha" },
+            new() { Name = "Beta", Path = @"C:\Beta" }
+        };
+        await service.ExportBookmarksAsync(exportPath, exported);
+
+        var current = new List<BookmarkItem>
+        {
+            new() { Name = "AlphaOld", Path = @"c:\alpha" },
+            new() { Name = "Gamma", Path = @"C:\Gamma" }
+        };
+
+        var mergeResult = await service.ImportBookmarksAsync(exportPath, current, BookmarkImportMode.Merge);
+        Assert.Equal(1, mergeResult.ImportedCount);
+        Assert.Equal(1, mergeResult.SkippedDuplicateCount);
+        Assert.Equal(3, mergeResult.ResultingBookmarks.Count);
+
+        var replaceResult = await service.ImportBookmarksAsync(exportPath, current, BookmarkImportMode.Replace);
+        Assert.Equal(2, replaceResult.ImportedCount);
+        Assert.Equal(0, replaceResult.SkippedDuplicateCount);
+        Assert.Equal(2, replaceResult.ResultingBookmarks.Count);
+    }
+
+    [Fact]
+    public async Task ImportBookmarksAsync_InvalidJson_Throws()
+    {
+        var settingsPath = Path.Combine(_tempDir, "settings.json");
+        var badPath = Path.Combine(_tempDir, "bad.json");
+        await File.WriteAllTextAsync(badPath, "not-json");
+
+        var service = new JsonSettingsService(NullLogger<JsonSettingsService>.Instance, settingsPath);
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            service.ImportBookmarksAsync(badPath, [], BookmarkImportMode.Merge));
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDir))
+        {
+            Directory.Delete(_tempDir, recursive: true);
+        }
+    }
+}
