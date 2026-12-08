@@ -12,6 +12,7 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
 {
     private readonly IFileSystemService _fileSystemService;
     private readonly IShellIconService? _shellIconService;
+    private readonly IDirectorySortService? _directorySortService;
     private readonly ILogger _logger;
     private readonly Action<Action> _uiDispatch;
 
@@ -28,10 +29,12 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
         IFileSystemService fileSystemService,
         IShellIconService? shellIconService,
         ILogger logger,
-        Action<Action>? uiDispatch = null)
+        Action<Action>? uiDispatch = null,
+        IDirectorySortService? directorySortService = null)
     {
         _fileSystemService = fileSystemService;
         _shellIconService = shellIconService;
+        _directorySortService = directorySortService;
         _logger = logger;
         _uiDispatch = uiDispatch ?? (action => action());
     }
@@ -213,7 +216,24 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
             SortDirection = FileSortDirection.None;
         }
 
+        SaveCurrentDirectorySortPreference();
         ApplyFilterAndSort();
+    }
+
+    public void SetSort(FileSortColumn column, FileSortDirection direction)
+    {
+        SortColumn = column;
+        SortDirection = direction;
+        SaveCurrentDirectorySortPreference();
+        ApplyFilterAndSort();
+    }
+
+    private void SaveCurrentDirectorySortPreference()
+    {
+        if (!string.IsNullOrWhiteSpace(CurrentPath))
+        {
+            _directorySortService?.SetSortPreference(CurrentPath, SortColumn, SortDirection);
+        }
     }
 
     [RelayCommand]
@@ -263,8 +283,11 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
         {
             var showHidden = ShowHiddenFiles;
             var filterText = FilterText;
-            var sortColumn = SortColumn;
-            var sortDirection = SortDirection;
+            var rememberedSort = !isSameDirectory && _directorySortService is not null
+                ? _directorySortService.GetSortPreference(path)
+                : null;
+            var sortColumn = rememberedSort?.Column ?? SortColumn;
+            var sortDirection = rememberedSort?.Direction ?? SortDirection;
             var largeIcons = ViewMode == FileViewMode.Thumbnails;
 
             var loaded = await _fileSystemService.GetItemsAsync(path, showHidden, token);
@@ -302,6 +325,12 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
                 SelectedItem = null;
                 SelectedCount = 0;
                 SelectedBytes = 0;
+
+                if (rememberedSort is not null)
+                {
+                    SortColumn = rememberedSort.Column;
+                    SortDirection = rememberedSort.Direction;
+                }
 
                 UpdateBreadcrumbs(path);
                 UpdateNavigationFlags();

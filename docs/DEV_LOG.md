@@ -4,6 +4,29 @@
 
 ---
 
+## 2026-12-08 - v1.2.0
+
+### 目標
+實作「記住每一個目錄的排序方式」、擴充目錄與檔案右鍵選單至完整功能（含 Windows 原生 Shell 選單整合），並再新增五款主題色彩（共十款，每款均支援淺／深色模式）。
+
+### 變更
+- 每目錄排序記憶：新增 `Models/DirectorySortPreference.cs`、`Services/IDirectorySortService.cs`、`Services/DirectorySortService.cs`；更新 `Models/AppSettings.cs`、`ViewModels/ExplorerTabViewModel.cs`、`ViewModels/ExplorerPaneViewModel.cs`、`ViewModels/MainViewModel.cs` 與 `App.xaml.cs`，於切換目錄、重新啟動與還原頁籤工作階段時自動載入／保存各目錄的排序欄位與方向至 `%AppData%\MiniExplorer\settings.json`。
+- 完整右鍵選單與 Windows 系統選單整合：
+  - 新增 `Services/IShellContextMenuService.cs`、`Services/ShellContextMenuService.cs`，透過 `IShellFolder` + `IContextMenu` / `IContextMenu2` / `IContextMenu3` + `SetWindowSubclass` 支援呼叫系統完整右鍵選單（含第三方 Shell 擴充功能）。
+  - 擴充 `Services/IFileOperationService.cs` 與 `Services/ShellFileOperationService.cs`：新增 `RunAsAdministrator`、`DuplicateItemsAsync`、`CompressToZipAsync`、`ExtractZipAsync`（含 Zip-Slip 路徑安全檢查）。
+  - 擴充 `Views/Controls/ExplorerPaneControl.xaml.cs`、`Views/MainWindow.xaml`、`Views/MainWindow.xaml.cs`：項目選單補齊「以系統管理員身分執行」、「建立複本」、「複製到...／移動到...」、「複製路徑與名稱」子選單、「壓縮成 ZIP 檔案」、「解壓縮至此／解壓縮至資料夾...」、動態剪貼簿狀態判斷與「顯示更多系統選項 (Windows 選單)」；空白區補齊「檢視方式」子選單、「排序方式」子選單、「反選」、「新增（資料夾／.txt／.md／自訂）」子選單、「將目前資料夾加入書籤列」與背景 Windows 系統選單；左側快速存取／本機磁碟樹狀目錄亦新增完整右鍵選單。
+- 新增五款主題色彩：於 `Models/AppThemePreset.cs`、`Services/ThemeService.cs`、`Strings/zh-Hant/Resources.resw`、`Views/MainWindow.xaml.cs` 與 `Styles/Themes/` 新增 `SakuraPinkTheme.xaml`（櫻花粉）、`OceanTealTheme.xaml`（海洋青）、`SunsetOrangeTheme.xaml`（日落橘）、`CrimsonRedTheme.xaml`（緋紅焰）、`MidnightIndigoTheme.xaml`（午夜靛），共十款主題皆支援淺／深色獨立切換。
+- 測試與文件：新增 `DirectorySortServiceTests`、`ShellFileOperationServiceTests`，擴充 `ExplorerTabViewModelTests` 與 `JsonSettingsServiceTests`（共 25 項單元測試全數通過）；更新 `Directory.Build.props`（`1.2.0`）、`CHANGELOG.md`、`RELEASE_NOTES.md`。
+- 文件同步：更新 `README.md`、`docs/USER_GUIDE.md`、`docs/ARCHITECTURE.md`、`docs/DESIGN.md`、`docs/BUILD.md` 與 `AGENTS.md` 專案專屬補充，反映 10 款主題、每目錄排序記憶、完整右鍵選單與 Shell 原生選單整合、ZIP 壓縮／解壓縮等功能。
+
+### 問題與解法
+- `ShellFileOperationServiceTests.DuplicateItemsAsync` 預期複本後綴為 `(2)`，但既有 `PathHelper.EnsureUniquePath` 起始索引為 `1`（`(1)`）→ 修正測試斷言對齊既有一致命名規則，全部 25 項測試通過。
+
+### 待辦／已知限制
+- 僅支援 Windows 11 x64（不支援 ARM64）。
+
+---
+
 ## 2026-12-08 - v1.1.3（文件整備與首次 GitHub 發行）
 
 ### 目標

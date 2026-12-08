@@ -83,7 +83,7 @@ dotnet publish src/MiniExplorer/MiniExplorer.csproj `
 打包為 zip（版本請對應 `Directory.Build.props`）：
 
 ```powershell
-$version = "1.1.3"
+$version = "1.2.0"
 Compress-Archive -Path "publish\win-x64\*" `
   -DestinationPath "publish\MiniExplorer-v$version-win-x64.zip" -Force
 ```
@@ -95,12 +95,12 @@ Compress-Archive -Path "publish\win-x64\*" `
 
 ```powershell
 # 建立並推送標籤
-git tag v1.1.3
-git push origin v1.1.3
+git tag v1.2.0
+git push origin v1.2.0
 
 # 建立 Release 並上傳 zip（使用 GitHub CLI）
-gh release create v1.1.3 "publish\MiniExplorer-v1.1.3-win-x64.zip" `
-  --title "mini檔案總管 v1.1.3" `
+gh release create v1.2.0 "publish\MiniExplorer-v1.2.0-win-x64.zip" `
+  --title "mini檔案總管 v1.2.0" `
   --notes-file RELEASE_NOTES.md `
   --target main
 ```

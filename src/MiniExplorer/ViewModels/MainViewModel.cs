@@ -12,6 +12,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly IFileSystemService _fileSystemService;
     private readonly IFileOperationService _fileOperationService;
     private readonly IShellIconService _shellIconService;
+    private readonly IDirectorySortService _directorySortService;
     private readonly IThemeService _themeService;
     private readonly ILogger<MainViewModel> _logger;
 
@@ -34,6 +35,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IFileSystemService fileSystemService,
         IFileOperationService fileOperationService,
         IShellIconService shellIconService,
+        IDirectorySortService directorySortService,
         IThemeService themeService,
         FolderTreeViewModel folderTree,
         BookmarksBarViewModel bookmarksBar,
@@ -46,6 +48,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _fileSystemService = fileSystemService;
         _fileOperationService = fileOperationService;
         _shellIconService = shellIconService;
+        _directorySortService = directorySortService;
         _themeService = themeService;
         _logger = logger;
 
@@ -55,12 +58,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Settings = settingsViewModel;
         ColumnLayout = columnLayout;
 
-        LeftPane = new ExplorerPaneViewModel("Left", _fileSystemService, _shellIconService, _logger);
-        RightPane = new ExplorerPaneViewModel("Right", _fileSystemService, _shellIconService, _logger);
+        LeftPane = new ExplorerPaneViewModel("Left", _fileSystemService, _shellIconService, _logger, null, _directorySortService);
+        RightPane = new ExplorerPaneViewModel("Right", _fileSystemService, _shellIconService, _logger, null, _directorySortService);
         ActivePane = LeftPane;
         LeftPane.IsActive = true;
 
         BookmarksBar.BookmarksChanged += (_, _) => _ = SaveSettingsAsync();
+        _directorySortService.PreferenceChanged += OnDirectorySortPreferenceChanged;
         Settings.SettingsChanged += OnSettingsViewModelChanged;
         LeftPane.SelectedTabChanged += (_, _) => UpdateStatusFromActivePane();
         RightPane.SelectedTabChanged += (_, _) => UpdateStatusFromActivePane();
@@ -127,8 +131,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         LeftPane.Dispose();
         RightPane.Dispose();
 
-        LeftPane = new ExplorerPaneViewModel("Left", _fileSystemService, _shellIconService, _logger, uiDispatch);
-        RightPane = new ExplorerPaneViewModel("Right", _fileSystemService, _shellIconService, _logger, uiDispatch);
+        LeftPane = new ExplorerPaneViewModel("Left", _fileSystemService, _shellIconService, _logger, uiDispatch, _directorySortService);
+        RightPane = new ExplorerPaneViewModel("Right", _fileSystemService, _shellIconService, _logger, uiDispatch, _directorySortService);
 
         LeftPane.SelectedTabChanged += (_, _) => UpdateStatusFromActivePane();
         RightPane.SelectedTabChanged += (_, _) => UpdateStatusFromActivePane();
@@ -161,6 +165,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         BookmarksBar.Load(_settings.Bookmarks);
+        _directorySortService.Load(_settings.DirectorySortPreferences);
         FolderTree.ShowHiddenFiles = _settings.ShowHiddenFiles;
 
         LeftPane.ShowHiddenFiles = _settings.ShowHiddenFiles;
@@ -513,6 +518,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settings.PreviewPaneWidth = Math.Clamp(PreviewPaneWidth, MinPreviewPaneWidth, MaxPreviewPaneWidth);
         _settings.ColumnWidths = ColumnLayout.Export();
         _settings.Bookmarks = BookmarksBar.Bookmarks.ToList();
+        _settings.DirectorySortPreferences = _directorySortService.Export();
         _settings.LeftPaneTabs = LeftPane.ExportSession();
         _settings.LeftActiveTabIndex = LeftPane.SelectedTab is null ? 0 : Math.Max(0, LeftPane.Tabs.IndexOf(LeftPane.SelectedTab));
         _settings.RightPaneTabs = RightPane.ExportSession();
@@ -521,6 +527,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (windowState is not null)
         {
             _settings.WindowState = windowState;
+        }
+    }
+
+    private void OnDirectorySortPreferenceChanged(object? sender, string directoryPath)
+    {
+        if (_isInitialized)
+        {
+            _ = SaveSettingsAsync();
         }
     }
 
@@ -552,6 +566,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+        _directorySortService.PreferenceChanged -= OnDirectorySortPreferenceChanged;
         CancelBannerDismissTimer();
         _driveSpaceCts?.Cancel();
         _driveSpaceCts?.Dispose();

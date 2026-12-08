@@ -21,7 +21,7 @@
 | UC-3 | 快速存取常用路徑 | 加入書籤列，或使用左側快速存取／磁碟樹 |
 | UC-4 | 檢視檔案內容 | 選取檔案，於右側預覽窗格查看圖片或文字 |
 | UC-5 | 大量檔案中找檔 | 使用即時篩選與欄位三段排序 |
-| UC-6 | 個人化外觀 | 切換顯示模式與 5 款主題，設定自動保存 |
+| UC-6 | 個人化外觀 | 切換顯示模式與 10 款主題，設定自動保存 |
 | UC-7 | 跨裝置或備份書籤 | 匯出／匯入 JSON 書籤 |
 | UC-8 | 回到上次工作狀態 | 重新啟動後還原頁籤、路徑與視窗位置 |
 
@@ -56,7 +56,8 @@
 
 ### 3.2 視覺與主題
 
-- 5 款主題：經典藍、黃色護眼、森林綠、暮色紫、中性灰。
+- 10 款主題：經典藍、黃色護眼、森林綠、暮色紫、中性灰、櫻花粉、海洋青、日落橘、
+  緋紅焰、午夜靛。
 - 每款主題同時提供淺色與深色兩組 `ThemeDictionaries`。
 - 顯示模式（跟隨系統／淺色／深色）與主題色彩彼此獨立。
 - 所有顏色以 `ThemeResource` 引用，切換即時生效。
@@ -91,6 +92,8 @@
   - 升冪：目錄優先，其次依欄位遞增。
   - 降冪：檔案優先，其次依欄位遞減。
   - 未排序：保留列舉順序。
+- 每目錄排序記憶：導覽至目錄時自 `DirectorySortService` 取得該目錄的排序偏好，
+  使用者變更排序時寫回並持久化至設定檔。
 
 ### 4.2 窗格（ExplorerPaneViewModel）
 
@@ -108,6 +111,10 @@
 | 改名 | 驗證檔名；僅大小寫變更時以暫存名中繼 |
 | 刪除 | 一般使用 `SHFileOperationW` 送至資源回收筒；永久刪除用 `Directory.Delete`／`File.Delete` |
 | 貼上 | 由剪貼簿 `StorageItems` 與 `RequestedOperation` 判斷複製或移動 |
+| 建立複本 | 於同資料夾產生不重複名稱的複本 |
+| 壓縮 | 將選取項目壓縮為 ZIP（`CompressToZipAsync`） |
+| 解壓縮 | 解壓縮 ZIP 至指定資料夾，並檢查輸出路徑避免 Zip-Slip |
+| 系統管理員執行 | 以 `runas` 動詞啟動執行檔 |
 | 內容 | `ShellExecuteExW` 以 `properties` 動詞開啟系統屬性視窗 |
 | 終端機 | 優先 `wt.exe -d <path>`，失敗改用 PowerShell |
 
@@ -133,6 +140,21 @@
   將位置夾在可視範圍內，避免出現在螢幕外。
 - 最大化時保存「還原前」的一般大小，供下次還原。
 - 最小寬高 800×560。
+
+### 4.7 目錄排序服務（IDirectorySortService）
+
+- 以正規化後的目錄路徑為鍵（不分大小寫、去除結尾分隔符），維護
+  `DirectorySortPreference`（欄位＋方向）。
+- `GetSortPreference` 回傳副本、`SetSortPreference` 於變更時觸發 `PreferenceChanged`，
+  由 `MainViewModel` 觸發設定儲存。
+- `Load`／`Export` 與 `AppSettings.DirectorySortPreferences` 對接，達成跨啟動還原。
+
+### 4.8 Shell 右鍵選單服務（IShellContextMenuService）
+
+- 透過 `IShellFolder`、`IContextMenu`／`IContextMenu2`／`IContextMenu3` 與
+  `SetWindowSubclass` 顯示 Windows 原生右鍵選單，支援第三方 Shell 擴充。
+- 提供項目選單（`ShowContextMenu`）與背景選單（`ShowBackgroundContextMenu`），
+  失敗時回退為程式內建選單。
 
 ## 5. 資料模型
 
@@ -164,7 +186,14 @@
 - `IsLocked`：是否鎖定。
 - 還原時略過不存在路徑；若全部無效則開啟預設起始資料夾。
 
-### 5.4 設定結構（AppSettings）
+### 5.4 每目錄排序（DirectorySortPreference）
+
+- `Column`：`Name`／`DateModified`／`Type`／`Size`。
+- `Direction`：`Ascending`／`Descending`／`None`。
+- 以 `Dictionary<string, DirectorySortPreference>` 儲存於 `AppSettings`，
+  路徑鍵經 `DirectorySortService.NormalizePath` 正規化。
+
+### 5.5 設定結構（AppSettings）
 
 見 [系統架構 §7](ARCHITECTURE.md#7-設定與資料模型)。
 

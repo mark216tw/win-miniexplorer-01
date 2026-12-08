@@ -31,4 +31,7 @@ public sealed class AppSettings
     public int RightActiveTabIndex { get; set; }
 
     public List<BookmarkItem> Bookmarks { get; set; } = [];
+
+    public Dictionary<string, DirectorySortPreference> DirectorySortPreferences { get; set; } =
+        new(StringComparer.OrdinalIgnoreCase);
 }

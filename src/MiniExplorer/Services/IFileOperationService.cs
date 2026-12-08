@@ -20,7 +20,21 @@ public interface IFileOperationService
 
     Task<string> CreateFileAsync(string parentDirectory, string fileName, CancellationToken cancellationToken = default);
 
+    Task<int> DuplicateItemsAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken = default);
+
+    Task<string> CompressToZipAsync(
+        IReadOnlyList<string> sourcePaths,
+        string destinationZipPath,
+        CancellationToken cancellationToken = default);
+
+    Task ExtractZipAsync(
+        string zipFilePath,
+        string destinationDirectory,
+        CancellationToken cancellationToken = default);
+
     void OpenItem(string path);
+
+    void RunAsAdministrator(string path);
 
     void OpenWith(string path);
 

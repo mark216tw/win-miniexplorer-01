@@ -237,6 +237,35 @@
                                         Style="{StaticResource CompactTreeViewItemStyle}"
                                         ItemsSource="{x:Bind Children}"
                                         HasUnrealizedChildren="{x:Bind HasUnrealizedChildren, Mode=OneWay}">
+                                        <TreeViewItem.ContextFlyout>
+                                            <MenuFlyout>
+                                                <MenuFlyoutItem Text="開啟" Tag="{x:Bind}" Click="OnFolderTreeOpenClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8E5;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="在新頁籤開啟" Tag="{x:Bind}" Click="OnFolderTreeOpenNewTabClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE710;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="加入書籤列" Tag="{x:Bind}" Click="OnFolderTreePinBookmarkClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE734;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutSeparator />
+                                                <MenuFlyoutItem Text="複製路徑" Tag="{x:Bind}" Click="OnFolderTreeCopyPathClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE71B;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="在此開啟終端機" Tag="{x:Bind}" Click="OnFolderTreeOpenTerminalClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE756;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="在檔案總管中開啟" Tag="{x:Bind}" Click="OnFolderTreeOpenExplorerClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEC50;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="顯示更多系統選項 (Windows 選單)" Tag="{x:Bind}" Click="OnFolderTreeSystemMenuClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE712;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="內容" Tag="{x:Bind}" Click="OnFolderTreePropertiesClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE946;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                            </MenuFlyout>
+                                        </TreeViewItem.ContextFlyout>
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                             <FontIcon Glyph="{x:Bind Glyph}" FontSize="13" Foreground="{ThemeResource AppAccentBrush}" />
                                             <TextBlock Text="{x:Bind Name}" Style="{StaticResource CompactBodyTextStyle}" />
@@ -263,6 +292,35 @@
                                         Style="{StaticResource CompactTreeViewItemStyle}"
                                         ItemsSource="{x:Bind Children}"
                                         HasUnrealizedChildren="{x:Bind HasUnrealizedChildren, Mode=OneWay}">
+                                        <TreeViewItem.ContextFlyout>
+                                            <MenuFlyout>
+                                                <MenuFlyoutItem Text="開啟" Tag="{x:Bind}" Click="OnFolderTreeOpenClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8E5;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="在新頁籤開啟" Tag="{x:Bind}" Click="OnFolderTreeOpenNewTabClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE710;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="加入書籤列" Tag="{x:Bind}" Click="OnFolderTreePinBookmarkClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE734;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutSeparator />
+                                                <MenuFlyoutItem Text="複製路徑" Tag="{x:Bind}" Click="OnFolderTreeCopyPathClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE71B;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="在此開啟終端機" Tag="{x:Bind}" Click="OnFolderTreeOpenTerminalClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE756;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="在檔案總管中開啟" Tag="{x:Bind}" Click="OnFolderTreeOpenExplorerClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEC50;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="顯示更多系統選項 (Windows 選單)" Tag="{x:Bind}" Click="OnFolderTreeSystemMenuClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE712;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="內容" Tag="{x:Bind}" Click="OnFolderTreePropertiesClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE946;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                            </MenuFlyout>
+                                        </TreeViewItem.ContextFlyout>
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                             <FontIcon Glyph="{x:Bind Glyph}" FontSize="13" Foreground="{ThemeResource AppAccentBrush}" />
                                             <TextBlock Text="{x:Bind Name}" Style="{StaticResource CompactBodyTextStyle}" />

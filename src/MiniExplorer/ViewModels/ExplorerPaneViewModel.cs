@@ -11,6 +11,7 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
 {
     private readonly IFileSystemService _fileSystemService;
     private readonly IShellIconService? _shellIconService;
+    private readonly IDirectorySortService? _directorySortService;
     private readonly ILogger _logger;
     private readonly Action<Action> _uiDispatch;
     private readonly Stack<string> _recentlyClosedPaths = new();
@@ -21,11 +22,13 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
         IFileSystemService fileSystemService,
         IShellIconService? shellIconService,
         ILogger logger,
-        Action<Action>? uiDispatch = null)
+        Action<Action>? uiDispatch = null,
+        IDirectorySortService? directorySortService = null)
     {
         PaneId = paneId;
         _fileSystemService = fileSystemService;
         _shellIconService = shellIconService;
+        _directorySortService = directorySortService;
         _logger = logger;
         _uiDispatch = uiDispatch ?? (action => action());
     }
@@ -75,7 +78,12 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
                 ? current
                 : _fileSystemService.GetDefaultStartPath();
 
-        var tab = new ExplorerTabViewModel(_fileSystemService, _shellIconService, _logger, _uiDispatch)
+        var tab = new ExplorerTabViewModel(
+            _fileSystemService,
+            _shellIconService,
+            _logger,
+            _uiDispatch,
+            _directorySortService)
         {
             IsLocked = isLocked,
             ShowHiddenFiles = ShowHiddenFiles,

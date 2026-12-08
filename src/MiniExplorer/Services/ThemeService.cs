@@ -127,6 +127,11 @@ public sealed class ThemeService : IThemeService
         AppThemePreset.ForestGreen => new Uri("ms-appx:///Styles/Themes/ForestGreenTheme.xaml"),
         AppThemePreset.TwilightPurple => new Uri("ms-appx:///Styles/Themes/TwilightPurpleTheme.xaml"),
         AppThemePreset.NeutralGray => new Uri("ms-appx:///Styles/Themes/NeutralGrayTheme.xaml"),
+        AppThemePreset.SakuraPink => new Uri("ms-appx:///Styles/Themes/SakuraPinkTheme.xaml"),
+        AppThemePreset.OceanTeal => new Uri("ms-appx:///Styles/Themes/OceanTealTheme.xaml"),
+        AppThemePreset.SunsetOrange => new Uri("ms-appx:///Styles/Themes/SunsetOrangeTheme.xaml"),
+        AppThemePreset.CrimsonRed => new Uri("ms-appx:///Styles/Themes/CrimsonRedTheme.xaml"),
+        AppThemePreset.MidnightIndigo => new Uri("ms-appx:///Styles/Themes/MidnightIndigoTheme.xaml"),
         _ => new Uri("ms-appx:///Styles/Themes/ClassicBlueTheme.xaml")
     };
 }

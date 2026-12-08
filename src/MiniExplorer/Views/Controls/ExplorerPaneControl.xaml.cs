@@ -74,6 +74,7 @@ public sealed partial class ExplorerPaneControl : UserControl
     public event EventHandler<ExplorerPaneViewModel>? PaneActivated;
     public event EventHandler? SelectionOrNavigationChanged;
     public event EventHandler<FileSystemItem>? OpenItemRequested;
+    public event EventHandler<string>? RunAsAdminRequested;
     public event EventHandler<string>? OpenWithRequested;
     public event EventHandler<string>? OpenInNewTabRequested;
     public event EventHandler<string>? OpenInOtherPaneRequested;
@@ -82,15 +83,26 @@ public sealed partial class ExplorerPaneControl : UserControl
     public event EventHandler<IReadOnlyList<FileSystemItem>>? CutRequested;
     public event EventHandler? PasteRequested;
     public event EventHandler<string>? PasteIntoFolderRequested;
+    public event EventHandler<IReadOnlyList<FileSystemItem>>? DuplicateRequested;
+    public event EventHandler<IReadOnlyList<FileSystemItem>>? CopyToFolderRequested;
+    public event EventHandler<IReadOnlyList<FileSystemItem>>? MoveToFolderRequested;
     public event EventHandler<IReadOnlyList<string>>? CopyPathRequested;
+    public event EventHandler<IReadOnlyList<string>>? CopyNameRequested;
     public event EventHandler<IReadOnlyList<FileSystemItem>>? CopyToOtherPaneRequested;
     public event EventHandler<IReadOnlyList<FileSystemItem>>? MoveToOtherPaneRequested;
+    public event EventHandler<IReadOnlyList<FileSystemItem>>? CompressToZipRequested;
+    public event EventHandler<FileSystemItem>? ExtractZipHereRequested;
+    public event EventHandler<FileSystemItem>? ExtractZipToFolderRequested;
     public event EventHandler<FileSystemItem>? RenameRequested;
     public event EventHandler<(IReadOnlyList<FileSystemItem> Items, bool Permanent)>? DeleteRequested;
     public event EventHandler? NewFolderRequested;
     public event EventHandler? NewFileRequested;
+    public event EventHandler<string>? NewQuickFileRequested;
+    public event EventHandler? ToggleHiddenFilesRequested;
     public event EventHandler<string>? OpenInExplorerRequested;
     public event EventHandler<string>? OpenInTerminalRequested;
+    public event EventHandler<IReadOnlyList<string>>? SystemContextMenuRequested;
+    public event EventHandler<string>? SystemBackgroundContextMenuRequested;
     public event EventHandler<string>? ShowPropertiesRequested;
     public event EventHandler<(IReadOnlyList<string> Paths, string Destination, bool IsMove)>? FilesDropped;
     public event EventHandler? ColumnWidthsChanged;
@@ -104,6 +116,25 @@ public sealed partial class ExplorerPaneControl : UserControl
     public void SelectAll()
     {
         GetActiveListViewBase().SelectAll();
+    }
+
+    public void InvertSelection()
+    {
+        var listView = GetActiveListViewBase();
+        if (Pane?.SelectedTab is null)
+        {
+            return;
+        }
+
+        var currentlySelected = new HashSet<FileSystemItem>(listView.SelectedItems.OfType<FileSystemItem>());
+        listView.SelectedItems.Clear();
+        foreach (var item in Pane.SelectedTab.Items)
+        {
+            if (!currentlySelected.Contains(item))
+            {
+                listView.SelectedItems.Add(item);
+            }
+        }
     }
 
     public void FocusAddressBar()
@@ -706,21 +737,70 @@ public sealed partial class ExplorerPaneControl : UserControl
         }
 
         var selected = GetSelectedItems();
-        var flyout = BuildContextFlyout(selected);
+        var canPaste = HasClipboardStorageItems();
+        var flyout = BuildContextFlyout(selected, canPaste);
         flyout.ShowAt(listView, e.GetPosition(listView));
     }
 
-    private MenuFlyout BuildContextFlyout(IReadOnlyList<FileSystemItem> selected)
+    private static bool HasClipboardStorageItems()
+    {
+        try
+        {
+            return Clipboard.GetContent().Contains(StandardDataFormats.StorageItems);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsExecutableFile(FileSystemItem item)
+    {
+        if (item.IsDirectory)
+        {
+            return false;
+        }
+
+        return item.Extension.ToLowerInvariant() is ".exe" or ".bat" or ".cmd" or ".msi" or ".ps1" or ".msc";
+    }
+
+    private static bool IsZipFile(FileSystemItem item)
+    {
+        return !item.IsDirectory && string.Equals(item.Extension, ".zip", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private MenuFlyout BuildContextFlyout(IReadOnlyList<FileSystemItem> selected, bool canPaste)
     {
         var flyout = new MenuFlyout();
-        var currentDir = Pane?.SelectedTab?.CurrentPath ?? string.Empty;
+        var tab = Pane?.SelectedTab;
+        var currentDir = tab?.CurrentPath ?? string.Empty;
 
         if (selected.Count > 0)
         {
             var primary = selected[0];
             var openItem = new MenuFlyoutItem { Text = "開啟", Icon = new FontIcon { Glyph = "\uE8E5" } };
-            openItem.Click += (_, _) => OpenItemRequested?.Invoke(this, primary);
+            openItem.Click += (_, _) =>
+            {
+                if (selected.Count == 1 || primary.IsDirectory)
+                {
+                    OpenItemRequested?.Invoke(this, primary);
+                }
+                else
+                {
+                    foreach (var item in selected.Where(i => !i.IsDirectory))
+                    {
+                        OpenItemRequested?.Invoke(this, item);
+                    }
+                }
+            };
             flyout.Items.Add(openItem);
+
+            if (selected.Count == 1 && IsExecutableFile(primary))
+            {
+                var runAsAdmin = new MenuFlyoutItem { Text = "以系統管理員身分執行", Icon = new FontIcon { Glyph = "\uE7EF" } };
+                runAsAdmin.Click += (_, _) => RunAsAdminRequested?.Invoke(this, primary.FullPath);
+                flyout.Items.Add(runAsAdmin);
+            }
 
             if (selected.Count == 1 && !primary.IsDirectory)
             {
@@ -759,14 +839,27 @@ public sealed partial class ExplorerPaneControl : UserControl
 
             if (selected.Count == 1 && primary.IsDirectory)
             {
-                var pasteIntoItem = new MenuFlyoutItem { Text = "貼上到此資料夾", Icon = new FontIcon { Glyph = "\uE77F" } };
+                var pasteIntoItem = new MenuFlyoutItem
+                {
+                    Text = "貼上到此資料夾",
+                    Icon = new FontIcon { Glyph = "\uE77F" },
+                    IsEnabled = canPaste
+                };
                 pasteIntoItem.Click += (_, _) => PasteIntoFolderRequested?.Invoke(this, primary.FullPath);
                 flyout.Items.Add(pasteIntoItem);
             }
 
-            var copyPathItem = new MenuFlyoutItem { Text = "複製路徑 (Ctrl+Shift+C)", Icon = new FontIcon { Glyph = "\uE71B" } };
-            copyPathItem.Click += (_, _) => CopyPathRequested?.Invoke(this, selected.Select(i => i.FullPath).ToList());
-            flyout.Items.Add(copyPathItem);
+            var duplicateItem = new MenuFlyoutItem { Text = "建立複本", Icon = new FontIcon { Glyph = "\uF413" } };
+            duplicateItem.Click += (_, _) => DuplicateRequested?.Invoke(this, selected);
+            flyout.Items.Add(duplicateItem);
+
+            var copyToFolder = new MenuFlyoutItem { Text = "複製到...", Icon = new FontIcon { Glyph = "\uE8F4" } };
+            copyToFolder.Click += (_, _) => CopyToFolderRequested?.Invoke(this, selected);
+            flyout.Items.Add(copyToFolder);
+
+            var moveToFolder = new MenuFlyoutItem { Text = "移動到...", Icon = new FontIcon { Glyph = "\uE8DE" } };
+            moveToFolder.Click += (_, _) => MoveToFolderRequested?.Invoke(this, selected);
+            flyout.Items.Add(moveToFolder);
 
             if (IsDualPaneActive)
             {
@@ -777,6 +870,42 @@ public sealed partial class ExplorerPaneControl : UserControl
                 var moveOther = new MenuFlyoutItem { Text = "移動到另一窗格", Icon = new FontIcon { Glyph = "\uE8DE" } };
                 moveOther.Click += (_, _) => MoveToOtherPaneRequested?.Invoke(this, selected);
                 flyout.Items.Add(moveOther);
+            }
+
+            var copyInfoSub = new MenuFlyoutSubItem { Text = "複製路徑與名稱", Icon = new FontIcon { Glyph = "\uE71B" } };
+
+            var copyFullPathItem = new MenuFlyoutItem { Text = "複製完整路徑 (Ctrl+Shift+C)" };
+            copyFullPathItem.Click += (_, _) => CopyPathRequested?.Invoke(this, selected.Select(i => i.FullPath).ToList());
+            copyInfoSub.Items.Add(copyFullPathItem);
+
+            var copyNameItem = new MenuFlyoutItem { Text = "複製名稱" };
+            copyNameItem.Click += (_, _) => CopyNameRequested?.Invoke(this, selected.Select(i => i.Name).ToList());
+            copyInfoSub.Items.Add(copyNameItem);
+
+            if (!string.IsNullOrWhiteSpace(currentDir))
+            {
+                var copyParentPathItem = new MenuFlyoutItem { Text = "複製所在資料夾路徑" };
+                copyParentPathItem.Click += (_, _) => CopyPathRequested?.Invoke(this, [currentDir]);
+                copyInfoSub.Items.Add(copyParentPathItem);
+            }
+
+            flyout.Items.Add(copyInfoSub);
+
+            flyout.Items.Add(new MenuFlyoutSeparator());
+
+            var compressZipItem = new MenuFlyoutItem { Text = "壓縮成 ZIP 檔案", Icon = new FontIcon { Glyph = "\uF012" } };
+            compressZipItem.Click += (_, _) => CompressToZipRequested?.Invoke(this, selected);
+            flyout.Items.Add(compressZipItem);
+
+            if (selected.Count == 1 && IsZipFile(primary))
+            {
+                var extractHereItem = new MenuFlyoutItem { Text = "解壓縮至此", Icon = new FontIcon { Glyph = "\uE8B7" } };
+                extractHereItem.Click += (_, _) => ExtractZipHereRequested?.Invoke(this, primary);
+                flyout.Items.Add(extractHereItem);
+
+                var extractToFolderItem = new MenuFlyoutItem { Text = "解壓縮至資料夾...", Icon = new FontIcon { Glyph = "\uE8F4" } };
+                extractToFolderItem.Click += (_, _) => ExtractZipToFolderRequested?.Invoke(this, primary);
+                flyout.Items.Add(extractToFolderItem);
             }
 
             flyout.Items.Add(new MenuFlyoutSeparator());
@@ -798,16 +927,21 @@ public sealed partial class ExplorerPaneControl : UserControl
 
             flyout.Items.Add(new MenuFlyoutSeparator());
 
-            if (selected.Count == 1 && primary.IsDirectory)
+            var terminalDir = selected.Count == 1 && primary.IsDirectory ? primary.FullPath : currentDir;
+            if (!string.IsNullOrWhiteSpace(terminalDir))
             {
                 var openTerminal = new MenuFlyoutItem { Text = "在此開啟終端機", Icon = new FontIcon { Glyph = "\uE756" } };
-                openTerminal.Click += (_, _) => OpenInTerminalRequested?.Invoke(this, primary.FullPath);
+                openTerminal.Click += (_, _) => OpenInTerminalRequested?.Invoke(this, terminalDir);
                 flyout.Items.Add(openTerminal);
             }
 
             var showExplorer = new MenuFlyoutItem { Text = "在檔案總管中顯示", Icon = new FontIcon { Glyph = "\uEC50" } };
             showExplorer.Click += (_, _) => OpenInExplorerRequested?.Invoke(this, primary.FullPath);
             flyout.Items.Add(showExplorer);
+
+            var systemMenu = new MenuFlyoutItem { Text = "顯示更多系統選項 (Windows 選單)", Icon = new FontIcon { Glyph = "\uE712" } };
+            systemMenu.Click += (_, _) => SystemContextMenuRequested?.Invoke(this, selected.Select(i => i.FullPath).ToList());
+            flyout.Items.Add(systemMenu);
 
             if (selected.Count == 1)
             {
@@ -818,6 +952,87 @@ public sealed partial class ExplorerPaneControl : UserControl
         }
         else
         {
+            // View mode submenu
+            if (tab is not null)
+            {
+                var viewSub = new MenuFlyoutSubItem { Text = "檢視方式", Icon = new FontIcon { Glyph = "\uE8FD" } };
+
+                var detailsMode = new ToggleMenuFlyoutItem
+                {
+                    Text = "詳細資料",
+                    IsChecked = tab.ViewMode == FileViewMode.Details
+                };
+                detailsMode.Click += (_, _) =>
+                {
+                    tab.ViewMode = FileViewMode.Details;
+                    SelectionOrNavigationChanged?.Invoke(this, EventArgs.Empty);
+                };
+                viewSub.Items.Add(detailsMode);
+
+                var thumbMode = new ToggleMenuFlyoutItem
+                {
+                    Text = "縮圖檢視",
+                    IsChecked = tab.ViewMode == FileViewMode.Thumbnails
+                };
+                thumbMode.Click += (_, _) =>
+                {
+                    tab.ViewMode = FileViewMode.Thumbnails;
+                    SelectionOrNavigationChanged?.Invoke(this, EventArgs.Empty);
+                };
+                viewSub.Items.Add(thumbMode);
+
+                viewSub.Items.Add(new MenuFlyoutSeparator());
+
+                var hiddenToggle = new ToggleMenuFlyoutItem
+                {
+                    Text = "顯示隱藏檔",
+                    IsChecked = tab.ShowHiddenFiles
+                };
+                hiddenToggle.Click += (_, _) => ToggleHiddenFilesRequested?.Invoke(this, EventArgs.Empty);
+                viewSub.Items.Add(hiddenToggle);
+
+                flyout.Items.Add(viewSub);
+
+                // Sort submenu
+                var sortSub = new MenuFlyoutSubItem { Text = "排序方式", Icon = new FontIcon { Glyph = "\uE8CB" } };
+                var effectiveDir = tab.SortDirection == FileSortDirection.None
+                    ? FileSortDirection.Ascending
+                    : tab.SortDirection;
+
+                AddSortColumnMenuItem(sortSub, "名稱", FileSortColumn.Name, tab, effectiveDir);
+                AddSortColumnMenuItem(sortSub, "修改日期", FileSortColumn.DateModified, tab, effectiveDir);
+                AddSortColumnMenuItem(sortSub, "類型", FileSortColumn.Type, tab, effectiveDir);
+                AddSortColumnMenuItem(sortSub, "大小", FileSortColumn.Size, tab, effectiveDir);
+
+                sortSub.Items.Add(new MenuFlyoutSeparator());
+
+                var ascItem = new ToggleMenuFlyoutItem
+                {
+                    Text = "升冪（目錄優先）",
+                    IsChecked = tab.SortDirection == FileSortDirection.Ascending
+                };
+                ascItem.Click += (_, _) => tab.SetSort(tab.SortColumn, FileSortDirection.Ascending);
+                sortSub.Items.Add(ascItem);
+
+                var descItem = new ToggleMenuFlyoutItem
+                {
+                    Text = "降冪（檔案優先）",
+                    IsChecked = tab.SortDirection == FileSortDirection.Descending
+                };
+                descItem.Click += (_, _) => tab.SetSort(tab.SortColumn, FileSortDirection.Descending);
+                sortSub.Items.Add(descItem);
+
+                var noneItem = new ToggleMenuFlyoutItem
+                {
+                    Text = "取消排序",
+                    IsChecked = tab.SortDirection == FileSortDirection.None
+                };
+                noneItem.Click += (_, _) => tab.SetSort(tab.SortColumn, FileSortDirection.None);
+                sortSub.Items.Add(noneItem);
+
+                flyout.Items.Add(sortSub);
+            }
+
             var refreshItem = new MenuFlyoutItem { Text = "重新整理 (F5)", Icon = new FontIcon { Glyph = "\uE72C" } };
             refreshItem.Click += async (_, _) =>
             {
@@ -828,7 +1043,14 @@ public sealed partial class ExplorerPaneControl : UserControl
             };
             flyout.Items.Add(refreshItem);
 
-            var pasteItem = new MenuFlyoutItem { Text = "貼上 (Ctrl+V)", Icon = new FontIcon { Glyph = "\uE77F" } };
+            flyout.Items.Add(new MenuFlyoutSeparator());
+
+            var pasteItem = new MenuFlyoutItem
+            {
+                Text = "貼上 (Ctrl+V)",
+                Icon = new FontIcon { Glyph = "\uE77F" },
+                IsEnabled = canPaste
+            };
             pasteItem.Click += (_, _) => PasteRequested?.Invoke(this, EventArgs.Empty);
             flyout.Items.Add(pasteItem);
 
@@ -836,15 +1058,33 @@ public sealed partial class ExplorerPaneControl : UserControl
             selectAllItem.Click += (_, _) => SelectAll();
             flyout.Items.Add(selectAllItem);
 
+            var invertSelectItem = new MenuFlyoutItem { Text = "反選", Icon = new FontIcon { Glyph = "\uE762" } };
+            invertSelectItem.Click += (_, _) => InvertSelection();
+            flyout.Items.Add(invertSelectItem);
+
             flyout.Items.Add(new MenuFlyoutSeparator());
 
-            var newFolder = new MenuFlyoutItem { Text = "新增資料夾", Icon = new FontIcon { Glyph = "\uE8F4" } };
-            newFolder.Click += (_, _) => NewFolderRequested?.Invoke(this, EventArgs.Empty);
-            flyout.Items.Add(newFolder);
+            var newSub = new MenuFlyoutSubItem { Text = "新增", Icon = new FontIcon { Glyph = "\uE710" } };
 
-            var newFile = new MenuFlyoutItem { Text = "新增空白檔案", Icon = new FontIcon { Glyph = "\uE8A5" } };
+            var newFolder = new MenuFlyoutItem { Text = "資料夾", Icon = new FontIcon { Glyph = "\uE8F4" } };
+            newFolder.Click += (_, _) => NewFolderRequested?.Invoke(this, EventArgs.Empty);
+            newSub.Items.Add(newFolder);
+
+            newSub.Items.Add(new MenuFlyoutSeparator());
+
+            var newTxt = new MenuFlyoutItem { Text = "文字文件 (.txt)", Icon = new FontIcon { Glyph = "\uE8A5" } };
+            newTxt.Click += (_, _) => NewQuickFileRequested?.Invoke(this, "新增文字文件.txt");
+            newSub.Items.Add(newTxt);
+
+            var newMd = new MenuFlyoutItem { Text = "Markdown 文件 (.md)", Icon = new FontIcon { Glyph = "\uE8A5" } };
+            newMd.Click += (_, _) => NewQuickFileRequested?.Invoke(this, "新文件.md");
+            newSub.Items.Add(newMd);
+
+            var newFile = new MenuFlyoutItem { Text = "自訂檔名...", Icon = new FontIcon { Glyph = "\uE70F" } };
             newFile.Click += (_, _) => NewFileRequested?.Invoke(this, EventArgs.Empty);
-            flyout.Items.Add(newFile);
+            newSub.Items.Add(newFile);
+
+            flyout.Items.Add(newSub);
 
             flyout.Items.Add(new MenuFlyoutSeparator());
 
@@ -853,6 +1093,10 @@ public sealed partial class ExplorerPaneControl : UserControl
                 var copyCurrentPath = new MenuFlyoutItem { Text = "複製目前路徑 (Ctrl+Shift+C)", Icon = new FontIcon { Glyph = "\uE71B" } };
                 copyCurrentPath.Click += (_, _) => CopyPathRequested?.Invoke(this, [currentDir]);
                 flyout.Items.Add(copyCurrentPath);
+
+                var pinCurrentFolder = new MenuFlyoutItem { Text = "將目前資料夾加入書籤列", Icon = new FontIcon { Glyph = "\uE734" } };
+                pinCurrentFolder.Click += (_, _) => PinBookmarkRequested?.Invoke(this, currentDir);
+                flyout.Items.Add(pinCurrentFolder);
             }
 
             var openTerminal = new MenuFlyoutItem { Text = "在此開啟終端機", Icon = new FontIcon { Glyph = "\uE756" } };
@@ -865,6 +1109,10 @@ public sealed partial class ExplorerPaneControl : UserControl
 
             if (!string.IsNullOrWhiteSpace(currentDir))
             {
+                var systemBgMenu = new MenuFlyoutItem { Text = "顯示更多系統選項 (Windows 選單)", Icon = new FontIcon { Glyph = "\uE712" } };
+                systemBgMenu.Click += (_, _) => SystemBackgroundContextMenuRequested?.Invoke(this, currentDir);
+                flyout.Items.Add(systemBgMenu);
+
                 var propertiesItem = new MenuFlyoutItem { Text = "內容 (Alt+Enter)", Icon = new FontIcon { Glyph = "\uE946" } };
                 propertiesItem.Click += (_, _) => ShowPropertiesRequested?.Invoke(this, currentDir);
                 flyout.Items.Add(propertiesItem);
@@ -872,6 +1120,22 @@ public sealed partial class ExplorerPaneControl : UserControl
         }
 
         return flyout;
+    }
+
+    private static void AddSortColumnMenuItem(
+        MenuFlyoutSubItem sortSub,
+        string label,
+        FileSortColumn column,
+        ExplorerTabViewModel tab,
+        FileSortDirection directionToApply)
+    {
+        var item = new ToggleMenuFlyoutItem
+        {
+            Text = label,
+            IsChecked = tab.SortDirection != FileSortDirection.None && tab.SortColumn == column
+        };
+        item.Click += (_, _) => tab.SetSort(column, directionToApply);
+        sortSub.Items.Add(item);
     }
 
     private async void OnFileDragItemsStarting(object sender, DragItemsStartingEventArgs e)

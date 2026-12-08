@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Runtime.InteropServices;
 using Com.MiniExplorer.Helpers;
 using Microsoft.Extensions.Logging;
@@ -320,6 +321,154 @@ public sealed class ShellFileOperationService : IFileOperationService
         }, cancellationToken);
     }
 
+    public Task<int> DuplicateItemsAsync(
+        IReadOnlyList<string> paths,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() =>
+        {
+            var count = 0;
+            foreach (var source in paths)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var trimmed = source.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                var parent = Path.GetDirectoryName(trimmed);
+                var name = Path.GetFileName(trimmed);
+                if (string.IsNullOrWhiteSpace(parent) || string.IsNullOrWhiteSpace(name))
+                {
+                    continue;
+                }
+
+                var target = PathHelper.EnsureUniquePath(Path.Combine(parent, name));
+                if (Directory.Exists(source))
+                {
+                    CopyDirectoryRecursive(source, target, cancellationToken);
+                    count++;
+                }
+                else if (File.Exists(source))
+                {
+                    File.Copy(source, target, overwrite: false);
+                    count++;
+                }
+            }
+
+            return count;
+        }, cancellationToken);
+    }
+
+    public Task<string> CompressToZipAsync(
+        IReadOnlyList<string> sourcePaths,
+        string destinationZipPath,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() =>
+        {
+            if (sourcePaths.Count == 0)
+            {
+                throw new ArgumentException("未選取任何要壓縮的項目。");
+            }
+
+            var finalZipPath = PathHelper.EnsureUniquePath(destinationZipPath);
+            var parentDir = Path.GetDirectoryName(finalZipPath);
+            if (!string.IsNullOrEmpty(parentDir))
+            {
+                Directory.CreateDirectory(parentDir);
+            }
+
+            try
+            {
+                using var archive = ZipFile.Open(finalZipPath, ZipArchiveMode.Create);
+                foreach (var source in sourcePaths)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var trimmed = source.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    var rootName = Path.GetFileName(trimmed);
+                    if (string.IsNullOrWhiteSpace(rootName))
+                    {
+                        continue;
+                    }
+
+                    if (File.Exists(source))
+                    {
+                        archive.CreateEntryFromFile(source, rootName, CompressionLevel.Optimal);
+                    }
+                    else if (Directory.Exists(source))
+                    {
+                        AddDirectoryToZip(archive, source, rootName, cancellationToken);
+                    }
+                }
+            }
+            catch
+            {
+                if (File.Exists(finalZipPath))
+                {
+                    try
+                    {
+                        File.Delete(finalZipPath);
+                    }
+                    catch
+                    {
+                    }
+                }
+
+                throw;
+            }
+
+            return finalZipPath;
+        }, cancellationToken);
+    }
+
+    public Task ExtractZipAsync(
+        string zipFilePath,
+        string destinationDirectory,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() =>
+        {
+            if (!File.Exists(zipFilePath))
+            {
+                throw new FileNotFoundException($"找不到壓縮檔：{zipFilePath}");
+            }
+
+            Directory.CreateDirectory(destinationDirectory);
+            var normalizedDestRoot = Path.GetFullPath(destinationDirectory)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+
+            using var archive = ZipFile.OpenRead(zipFilePath);
+            foreach (var entry in archive.Entries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (string.IsNullOrEmpty(entry.FullName))
+                {
+                    continue;
+                }
+
+                var combined = Path.GetFullPath(Path.Combine(destinationDirectory, entry.FullName));
+                if (!combined.StartsWith(normalizedDestRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new IOException($"壓縮檔包含不安全的路徑：{entry.FullName}");
+                }
+
+                if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'))
+                {
+                    Directory.CreateDirectory(combined);
+                }
+                else
+                {
+                    var dir = Path.GetDirectoryName(combined);
+                    if (!string.IsNullOrEmpty(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                    }
+
+                    var targetPath = File.Exists(combined) ? PathHelper.EnsureUniquePath(combined) : combined;
+                    entry.ExtractToFile(targetPath, overwrite: false);
+                }
+            }
+        }, cancellationToken);
+    }
+
     public void OpenItem(string path)
     {
         try
@@ -333,6 +482,24 @@ public sealed class ShellFileOperationService : IFileOperationService
         catch (Exception ex)
         {
             _logger.LogError(ex, "開啟項目失敗：{Path}", path);
+            throw;
+        }
+    }
+
+    public void RunAsAdministrator(string path)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = path,
+                UseShellExecute = true,
+                Verb = "runas"
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "以系統管理員身分執行失敗：{Path}", path);
             throw;
         }
     }
@@ -461,6 +628,35 @@ public sealed class ShellFileOperationService : IFileOperationService
             cancellationToken.ThrowIfCancellationRequested();
             var destSubDir = Path.Combine(targetDir, Path.GetFileName(dir));
             CopyDirectoryRecursive(dir, destSubDir, cancellationToken);
+        }
+    }
+
+    private static void AddDirectoryToZip(
+        ZipArchive archive,
+        string sourceDir,
+        string entryPrefix,
+        CancellationToken cancellationToken)
+    {
+        var hasAnyChild = false;
+        foreach (var file in Directory.EnumerateFiles(sourceDir))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            hasAnyChild = true;
+            var entryName = $"{entryPrefix}/{Path.GetFileName(file)}";
+            archive.CreateEntryFromFile(file, entryName, CompressionLevel.Optimal);
+        }
+
+        foreach (var dir in Directory.EnumerateDirectories(sourceDir))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            hasAnyChild = true;
+            var subPrefix = $"{entryPrefix}/{Path.GetFileName(dir)}";
+            AddDirectoryToZip(archive, dir, subPrefix, cancellationToken);
+        }
+
+        if (!hasAnyChild)
+        {
+            archive.CreateEntry($"{entryPrefix}/");
         }
     }
 

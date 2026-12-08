@@ -20,6 +20,7 @@ namespace Com.MiniExplorer.Views;
 public sealed partial class MainWindow : Window
 {
     private readonly IFileOperationService _fileOperationService;
+    private readonly IShellContextMenuService _shellContextMenuService;
     private readonly IThemeService _themeService;
     private readonly IWindowStateService _windowStateService;
     private readonly ILogger<MainWindow> _logger;
@@ -31,12 +32,14 @@ public sealed partial class MainWindow : Window
     public MainWindow(
         MainViewModel viewModel,
         IFileOperationService fileOperationService,
+        IShellContextMenuService shellContextMenuService,
         IThemeService themeService,
         IWindowStateService windowStateService,
         ILogger<MainWindow> logger)
     {
         ViewModel = viewModel;
         _fileOperationService = fileOperationService;
+        _shellContextMenuService = shellContextMenuService;
         _themeService = themeService;
         _windowStateService = windowStateService;
         _logger = logger;
@@ -192,6 +195,7 @@ public sealed partial class MainWindow : Window
         paneControl.PaneActivated += (_, pane) => ViewModel.SetActivePane(pane);
         paneControl.SelectionOrNavigationChanged += (_, _) => ViewModel.UpdateStatusFromActivePane();
         paneControl.OpenItemRequested += async (_, item) => await HandleOpenItemAsync(paneControl, item);
+        paneControl.RunAsAdminRequested += (_, path) => HandleRunAsAdmin(path);
         paneControl.OpenWithRequested += (_, path) => HandleOpenWith(path);
         paneControl.OpenInNewTabRequested += async (_, path) =>
         {
@@ -206,17 +210,28 @@ public sealed partial class MainWindow : Window
         paneControl.CutRequested += async (_, items) => await HandleCopyOrCutAsync(items, isCut: true);
         paneControl.PasteRequested += async (_, _) => await HandlePasteAsync(paneControl);
         paneControl.PasteIntoFolderRequested += async (_, dir) => await HandlePasteIntoFolderAsync(paneControl, dir);
+        paneControl.DuplicateRequested += async (_, items) => await HandleDuplicateAsync(paneControl, items);
+        paneControl.CopyToFolderRequested += async (_, items) => await HandleCopyOrMoveToFolderAsync(paneControl, items, isMove: false);
+        paneControl.MoveToFolderRequested += async (_, items) => await HandleCopyOrMoveToFolderAsync(paneControl, items, isMove: true);
         paneControl.CopyPathRequested += (_, paths) => HandleCopyPaths(paths);
+        paneControl.CopyNameRequested += (_, names) => HandleCopyNames(names);
         paneControl.CopyToOtherPaneRequested += async (_, items) =>
             await ViewModel.CopyOrMoveToOtherPaneAsync(items.Select(i => i.FullPath).ToList(), isMove: false);
         paneControl.MoveToOtherPaneRequested += async (_, items) =>
             await ViewModel.CopyOrMoveToOtherPaneAsync(items.Select(i => i.FullPath).ToList(), isMove: true);
+        paneControl.CompressToZipRequested += async (_, items) => await HandleCompressToZipAsync(paneControl, items);
+        paneControl.ExtractZipHereRequested += async (_, item) => await HandleExtractZipHereAsync(paneControl, item);
+        paneControl.ExtractZipToFolderRequested += async (_, item) => await HandleExtractZipToFolderAsync(paneControl, item);
         paneControl.RenameRequested += async (_, item) => await HandleRenameAsync(paneControl, item);
         paneControl.DeleteRequested += async (_, req) => await HandleDeleteAsync(paneControl, req.Items, req.Permanent);
         paneControl.NewFolderRequested += async (_, _) => await HandleCreateNewItemAsync(paneControl, isFolder: true);
         paneControl.NewFileRequested += async (_, _) => await HandleCreateNewItemAsync(paneControl, isFolder: false);
+        paneControl.NewQuickFileRequested += async (_, defaultName) => await HandleCreateQuickFileAsync(paneControl, defaultName);
+        paneControl.ToggleHiddenFilesRequested += async (_, _) => await ViewModel.ToggleHiddenFilesAsync();
         paneControl.OpenInExplorerRequested += (_, path) => _fileOperationService.OpenInExplorer(path);
         paneControl.OpenInTerminalRequested += (_, dir) => _fileOperationService.OpenInTerminal(dir);
+        paneControl.SystemContextMenuRequested += (_, paths) => HandleShowSystemContextMenu(paths);
+        paneControl.SystemBackgroundContextMenuRequested += (_, dir) => HandleShowSystemBackgroundContextMenu(dir);
         paneControl.ShowPropertiesRequested += (_, path) => HandleShowProperties(path);
         paneControl.FilesDropped += async (_, drop) => await HandleFilesDroppedAsync(paneControl, drop.Paths, drop.Destination, drop.IsMove);
         paneControl.ColumnWidthsChanged += async (_, _) => await ViewModel.SaveSettingsAsync();
@@ -281,6 +296,289 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             ViewModel.ShowBanner($"無法開啟「開啟方式」：{ex.Message}");
+        }
+    }
+
+    private void HandleRunAsAdmin(string path)
+    {
+        try
+        {
+            _fileOperationService.RunAsAdministrator(path);
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ShowBanner($"無法以系統管理員身分執行：{ex.Message}");
+        }
+    }
+
+    private async Task HandleDuplicateAsync(ExplorerPaneControl paneControl, IReadOnlyList<FileSystemItem> items)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var count = await _fileOperationService.DuplicateItemsAsync(items.Select(i => i.FullPath).ToList());
+            if (paneControl.Pane?.SelectedTab is not null)
+            {
+                await paneControl.Pane.SelectedTab.RefreshAsync();
+            }
+
+            ViewModel.ShowBanner($"已建立 {count} 個項目複本。");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "建立複本失敗。");
+            ViewModel.ShowBanner($"建立複本失敗：{ex.Message}");
+        }
+    }
+
+    private async Task HandleCopyOrMoveToFolderAsync(
+        ExplorerPaneControl paneControl,
+        IReadOnlyList<FileSystemItem> items,
+        bool isMove)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var picker = new FolderPicker
+            {
+                SuggestedStartLocation = PickerLocationId.ComputerFolder
+            };
+            picker.FileTypeFilter.Add("*");
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+
+            var folder = await picker.PickSingleFolderAsync();
+            if (folder is null || string.IsNullOrWhiteSpace(folder.Path))
+            {
+                return;
+            }
+
+            var paths = items.Select(i => i.FullPath).ToList();
+            if (isMove)
+            {
+                await _fileOperationService.MoveItemsAsync(paths, folder.Path);
+                ViewModel.ShowBanner($"已移動 {paths.Count} 個項目至「{folder.Name}」。");
+            }
+            else
+            {
+                await _fileOperationService.CopyItemsAsync(paths, folder.Path);
+                ViewModel.ShowBanner($"已複製 {paths.Count} 個項目至「{folder.Name}」。");
+            }
+
+            if (paneControl.Pane?.SelectedTab is not null)
+            {
+                await paneControl.Pane.SelectedTab.RefreshAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "複製／移動至指定資料夾失敗。");
+            ViewModel.ShowBanner($"操作失敗：{ex.Message}");
+        }
+    }
+
+    private void HandleCopyNames(IReadOnlyList<string> names)
+    {
+        if (names.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _fileOperationService.CopyTextToClipboard(string.Join(Environment.NewLine, names));
+            ViewModel.ShowBanner(names.Count == 1
+                ? "已複製名稱至剪貼簿。"
+                : $"已複製 {names.Count} 筆名稱至剪貼簿。");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "複製名稱失敗。");
+            ViewModel.ShowBanner($"複製名稱失敗：{ex.Message}");
+        }
+    }
+
+    private async Task HandleCompressToZipAsync(ExplorerPaneControl paneControl, IReadOnlyList<FileSystemItem> items)
+    {
+        var tab = paneControl.Pane?.SelectedTab;
+        if (tab is null || string.IsNullOrWhiteSpace(tab.CurrentPath) || items.Count == 0)
+        {
+            return;
+        }
+
+        var defaultZipBaseName = items.Count == 1
+            ? (items[0].IsDirectory ? items[0].Name : Path.GetFileNameWithoutExtension(items[0].Name))
+            : PathHelper.GetDisplayName(tab.CurrentPath);
+        if (string.IsNullOrWhiteSpace(defaultZipBaseName))
+        {
+            defaultZipBaseName = "壓縮檔";
+        }
+
+        var defaultZipName = $"{defaultZipBaseName}.zip";
+        var inputBox = new TextBox
+        {
+            Text = defaultZipName,
+            MinWidth = 320
+        };
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootGrid.XamlRoot,
+            Title = "壓縮成 ZIP 檔案",
+            PrimaryButtonText = "壓縮",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Primary,
+            Content = inputBox
+        };
+
+        inputBox.Select(0, defaultZipBaseName.Length);
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        var fileName = inputBox.Text.Trim();
+        if (!fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            fileName += ".zip";
+        }
+
+        if (!PathHelper.IsValidFileName(fileName))
+        {
+            ViewModel.ShowBanner("壓縮檔名稱無效或包含不允許字元。");
+            return;
+        }
+
+        try
+        {
+            var destZip = Path.Combine(tab.CurrentPath, fileName);
+            var createdPath = await _fileOperationService.CompressToZipAsync(
+                items.Select(i => i.FullPath).ToList(),
+                destZip);
+            await tab.RefreshAsync();
+            ViewModel.ShowBanner($"已壓縮為「{Path.GetFileName(createdPath)}」。");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "壓縮 ZIP 失敗。");
+            ViewModel.ShowBanner($"壓縮失敗：{ex.Message}");
+        }
+    }
+
+    private async Task HandleExtractZipHereAsync(ExplorerPaneControl paneControl, FileSystemItem zipItem)
+    {
+        var tab = paneControl.Pane?.SelectedTab;
+        if (tab is null || string.IsNullOrWhiteSpace(tab.CurrentPath))
+        {
+            return;
+        }
+
+        try
+        {
+            var folderName = Path.GetFileNameWithoutExtension(zipItem.Name);
+            if (string.IsNullOrWhiteSpace(folderName))
+            {
+                folderName = "解壓縮結果";
+            }
+
+            var targetDir = PathHelper.EnsureUniquePath(Path.Combine(tab.CurrentPath, folderName));
+            await _fileOperationService.ExtractZipAsync(zipItem.FullPath, targetDir);
+            await tab.RefreshAsync();
+            ViewModel.ShowBanner($"已解壓縮至「{Path.GetFileName(targetDir)}」。");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "解壓縮 ZIP 失敗。");
+            ViewModel.ShowBanner($"解壓縮失敗：{ex.Message}");
+        }
+    }
+
+    private async Task HandleExtractZipToFolderAsync(ExplorerPaneControl paneControl, FileSystemItem zipItem)
+    {
+        try
+        {
+            var picker = new FolderPicker
+            {
+                SuggestedStartLocation = PickerLocationId.ComputerFolder
+            };
+            picker.FileTypeFilter.Add("*");
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+
+            var folder = await picker.PickSingleFolderAsync();
+            if (folder is null || string.IsNullOrWhiteSpace(folder.Path))
+            {
+                return;
+            }
+
+            await _fileOperationService.ExtractZipAsync(zipItem.FullPath, folder.Path);
+            if (paneControl.Pane?.SelectedTab is not null)
+            {
+                await paneControl.Pane.SelectedTab.RefreshAsync();
+            }
+
+            ViewModel.ShowBanner($"已解壓縮至「{folder.Name}」。");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "解壓縮至指定資料夾失敗。");
+            ViewModel.ShowBanner($"解壓縮失敗：{ex.Message}");
+        }
+    }
+
+    private async Task HandleCreateQuickFileAsync(ExplorerPaneControl paneControl, string defaultFileName)
+    {
+        var tab = paneControl.Pane?.SelectedTab;
+        if (tab is null || string.IsNullOrWhiteSpace(tab.CurrentPath))
+        {
+            return;
+        }
+
+        try
+        {
+            var createdPath = await _fileOperationService.CreateFileAsync(tab.CurrentPath, defaultFileName);
+            await tab.RefreshAsync();
+            ViewModel.ShowBanner($"已建立「{Path.GetFileName(createdPath)}」。");
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ShowBanner($"建立失敗：{ex.Message}");
+        }
+    }
+
+    private void HandleShowSystemContextMenu(IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0)
+        {
+            return;
+        }
+
+        var shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
+        var hwnd = WindowNative.GetWindowHandle(this);
+        if (!_shellContextMenuService.ShowContextMenu(hwnd, paths, extendedVerbs: shift))
+        {
+            ViewModel.ShowBanner("無法顯示 Windows 系統右鍵選單。");
+        }
+    }
+
+    private void HandleShowSystemBackgroundContextMenu(string directoryPath)
+    {
+        if (string.IsNullOrWhiteSpace(directoryPath))
+        {
+            return;
+        }
+
+        var shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
+        var hwnd = WindowNative.GetWindowHandle(this);
+        if (!_shellContextMenuService.ShowBackgroundContextMenu(hwnd, directoryPath, extendedVerbs: shift))
+        {
+            ViewModel.ShowBanner("無法顯示 Windows 系統右鍵選單。");
         }
     }
 
@@ -708,7 +1006,7 @@ public sealed partial class MainWindow : Window
 
         var descriptionText = new TextBlock
         {
-            Text = "輕量、高資訊密度的 Windows 11 多頁籤檔案總管，支援雙窗格、書籤列匯入／匯出、即時預覽窗格與五款自訂主題。",
+            Text = "輕量、高資訊密度的 Windows 11 多頁籤檔案總管，支援雙窗格、書籤列匯入／匯出、即時預覽窗格、每個目錄排序記憶與十款自訂主題。",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 13
         };
@@ -815,6 +1113,70 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async void OnFolderTreeOpenClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: FolderTreeNode node } && ViewModel.ActiveTab is not null)
+        {
+            await ViewModel.ActiveTab.NavigateAsync(node.FullPath);
+        }
+    }
+
+    private async void OnFolderTreeOpenNewTabClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: FolderTreeNode node })
+        {
+            await ViewModel.ActivePane.OpenNewTabAsync(node.FullPath);
+        }
+    }
+
+    private async void OnFolderTreePinBookmarkClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: FolderTreeNode node })
+        {
+            await HandlePinBookmarkAsync(node.FullPath);
+        }
+    }
+
+    private void OnFolderTreeCopyPathClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: FolderTreeNode node })
+        {
+            HandleCopyPaths([node.FullPath]);
+        }
+    }
+
+    private void OnFolderTreeOpenTerminalClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: FolderTreeNode node })
+        {
+            _fileOperationService.OpenInTerminal(node.FullPath);
+        }
+    }
+
+    private void OnFolderTreeOpenExplorerClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: FolderTreeNode node })
+        {
+            _fileOperationService.OpenInExplorer(node.FullPath);
+        }
+    }
+
+    private void OnFolderTreeSystemMenuClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: FolderTreeNode node })
+        {
+            HandleShowSystemContextMenu([node.FullPath]);
+        }
+    }
+
+    private void OnFolderTreePropertiesClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: FolderTreeNode node })
+        {
+            HandleShowProperties(node.FullPath);
+        }
+    }
+
     // Settings dialog
     private async void OnOpenSettingsClick(object sender, RoutedEventArgs e)
     {
@@ -851,7 +1213,12 @@ public sealed partial class MainWindow : Window
             (AppThemePreset.EyeCareYellow, "黃色護眼"),
             (AppThemePreset.ForestGreen, "森林綠"),
             (AppThemePreset.TwilightPurple, "暮色紫"),
-            (AppThemePreset.NeutralGray, "中性灰")
+            (AppThemePreset.NeutralGray, "中性灰"),
+            (AppThemePreset.SakuraPink, "櫻花粉"),
+            (AppThemePreset.OceanTeal, "海洋青"),
+            (AppThemePreset.SunsetOrange, "日落橘"),
+            (AppThemePreset.CrimsonRed, "緋紅焰"),
+            (AppThemePreset.MidnightIndigo, "午夜靛")
         };
 
         var themeCombo = new ComboBox

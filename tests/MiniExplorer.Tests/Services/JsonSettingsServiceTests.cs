@@ -38,7 +38,11 @@ public sealed class JsonSettingsServiceTests : IDisposable
                 SizeWidth = 96
             },
             WindowState = new WindowStateSettings { X = 100, Y = 80, Width = 1400, Height = 900, IsMaximized = false },
-            Bookmarks = [new BookmarkItem { Name = "Work", Path = @"C:\Work" }]
+            Bookmarks = [new BookmarkItem { Name = "Work", Path = @"C:\Work" }],
+            DirectorySortPreferences = new Dictionary<string, DirectorySortPreference>
+            {
+                [@"C:\Work"] = new() { Column = FileSortColumn.DateModified, Direction = FileSortDirection.Descending }
+            }
         };
 
         await service.SaveAsync(original);
@@ -58,12 +62,17 @@ public sealed class JsonSettingsServiceTests : IDisposable
         Assert.Equal(1400, loaded.WindowState.Width);
         Assert.Single(loaded.Bookmarks);
         Assert.Equal("Work", loaded.Bookmarks[0].Name);
+        Assert.True(loaded.DirectorySortPreferences.TryGetValue(@"C:\Work", out var workSort));
+        Assert.Equal(FileSortColumn.DateModified, workSort.Column);
+        Assert.Equal(FileSortDirection.Descending, workSort.Direction);
 
-        // Verify synchronous Save (used during window close) also round-trips cleanly
+        // Verify synchronous Save (used during window close) and new theme presets round-trip cleanly
         original.SidebarWidth = 210;
+        original.ThemePreset = AppThemePreset.MidnightIndigo;
         service.Save(original);
         var loadedSync = await service.LoadAsync();
         Assert.Equal(210, loadedSync.SidebarWidth);
+        Assert.Equal(AppThemePreset.MidnightIndigo, loadedSync.ThemePreset);
     }
 
     [Fact]

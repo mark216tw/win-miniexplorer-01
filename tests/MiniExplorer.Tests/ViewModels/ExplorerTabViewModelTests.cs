@@ -167,6 +167,44 @@ public sealed class ExplorerTabViewModelTests : IDisposable
         Assert.Equal(1, eventCount);
     }
 
+    [Fact]
+    public async Task DirectorySortPreference_RemembersAndRestoresSortPerDirectory()
+    {
+        var sortService = new DirectorySortService();
+        using var tab = new ExplorerTabViewModel(_fs, null, NullLogger.Instance, null, sortService);
+
+        await tab.NavigateAsync(_root);
+        Assert.Equal(FileSortColumn.Name, tab.SortColumn);
+        Assert.Equal(FileSortDirection.Ascending, tab.SortDirection);
+
+        // Sort _root by Size Descending
+        tab.SetSort(FileSortColumn.Size, FileSortDirection.Descending);
+        Assert.Equal(FileSortColumn.Size, tab.SortColumn);
+        Assert.Equal(FileSortDirection.Descending, tab.SortDirection);
+        Assert.Equal("alpha.txt", tab.Items[0].Name);
+
+        // Navigate to _subDir -> should use default Name Ascending
+        await tab.NavigateAsync(_subDir);
+        Assert.Equal(FileSortColumn.Name, tab.SortColumn);
+        Assert.Equal(FileSortDirection.Ascending, tab.SortDirection);
+
+        // Sort _subDir by DateModified Ascending
+        tab.SortBy(FileSortColumn.DateModified);
+        Assert.Equal(FileSortColumn.DateModified, tab.SortColumn);
+        Assert.Equal(FileSortDirection.Ascending, tab.SortDirection);
+
+        // Go back to _root -> should restore Size Descending
+        await tab.GoBackAsync();
+        Assert.Equal(FileSortColumn.Size, tab.SortColumn);
+        Assert.Equal(FileSortDirection.Descending, tab.SortDirection);
+        Assert.Equal("alpha.txt", tab.Items[0].Name);
+
+        // Go forward to _subDir -> should restore DateModified Ascending
+        await tab.GoForwardAsync();
+        Assert.Equal(FileSortColumn.DateModified, tab.SortColumn);
+        Assert.Equal(FileSortDirection.Ascending, tab.SortDirection);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root))

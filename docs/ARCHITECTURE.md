@@ -95,7 +95,7 @@ OnLaunched()
 | --- | --- |
 | `MainViewModel` | 全域狀態（雙窗格、預覽、隱藏檔、檢視模式、狀態列、提示橫幅）、左右窗格與子 ViewModel 的協調、設定載入／儲存、跨窗格操作 |
 | `ExplorerPaneViewModel` | 單一窗格的一組頁籤：新增／關閉／復原／複製／鎖定、工作階段匯出與還原、作用中頁籤 |
-| `ExplorerTabViewModel` | 單一頁籤：導覽歷史、目錄載入、篩選、三段排序、即時監控、延遲載入圖示、錯誤／空狀態 |
+| `ExplorerTabViewModel` | 單一頁籤：導覽歷史、目錄載入、篩選、三段排序與每目錄排序記憶、即時監控、延遲載入圖示、錯誤／空狀態 |
 | `FolderTreeViewModel` | 左側快速存取與磁碟機樹，展開節點時延遲載入子資料夾 |
 | `BookmarksBarViewModel` | 書籤集合的新增／移除／改名，與 JSON 匯入／匯出 |
 | `PreviewPaneViewModel` | 依選取項目載入預覽資料，管理取消與可見性 |
@@ -107,7 +107,9 @@ OnLaunched()
 | 服務 | 職責 |
 | --- | --- |
 | `FileSystemService` | 目錄列舉（隱藏檔過濾）、快速存取／磁碟節點、非同步磁碟空間、節流 `FileSystemWatcher` |
-| `ShellFileOperationService` | 剪貼簿（StorageItems 互通）、複製／移動／改名／刪除（資源回收筒 `SHFileOperationW`）、新增、開啟、開啟方式、在 Explorer 顯示、終端機、複製文字、屬性視窗（`ShellExecuteExW`） |
+| `ShellFileOperationService` | 剪貼簿（StorageItems 互通）、複製／移動／改名／刪除（資源回收筒 `SHFileOperationW`）、新增、建立複本、ZIP 壓縮／解壓縮（含 Zip-Slip 檢查）、以系統管理員身分執行、開啟、開啟方式、在 Explorer 顯示、終端機、複製文字、屬性視窗（`ShellExecuteExW`） |
+| `ShellContextMenuService` | 透過 `IShellFolder` + `IContextMenu`/`IContextMenu2`/`IContextMenu3` + `SetWindowSubclass` 呼叫 Windows 原生 Shell 右鍵選單（含第三方擴充），支援項目與背景選單 |
+| `DirectorySortService` | 以目錄路徑為鍵（不分大小寫、正規化）記憶排序欄位與方向，載入／匯出至設定，變更時發出事件 |
 | `ShellIconService` | 以 Shell 縮圖 API 取得圖示，`ConcurrentDictionary` 快取（上限 512 筆） |
 | `FilePreviewService` | 圖片／文字／不支援類型判斷，文字最多 64 KB 並偵測 BOM |
 | `JsonSettingsService` | `settings.json` 讀寫（原子寫入、`SemaphoreSlim` 防並發）、損毀備份、書籤匯入／匯出 |
@@ -190,15 +192,17 @@ ExplorerTabViewModel.LoadDirectoryInternalAsync(current, isSilentRefresh: true)
 - `IsDualPaneEnabled`、`IsPreviewPaneVisible`、`ShowHiddenFiles`、`DefaultViewMode`
 - `LeftPaneTabs`／`RightPaneTabs`（`TabSessionState`）與作用中索引
 - `Bookmarks`（`BookmarkItem`）
+- `DirectorySortPreferences`（`Dictionary<string, DirectorySortPreference>`）：
+  各目錄的排序欄位與方向
 
 寫入採「先寫 `.tmp` 再 `File.Move(overwrite)`」的原子策略；讀取失敗時備份為
 `settings.json.corrupt.<yyyyMMddHHmmss>.bak` 後回退預設值。
 
 ## 8. 主題與視覺資源
 
-- 每款主題為一個 `ResourceDictionary`（`Styles/Themes/*.xaml`），內含 `Light` 與
-  `Dark` 兩組 `ThemeDictionaries`，定義背景、表面、卡片、邊框、強調色、文字、
-  滑鼠移入等筆刷。
+- 共 10 款主題，每款為一個 `ResourceDictionary`（`Styles/Themes/*.xaml`），內含
+  `Light` 與 `Dark` 兩組 `ThemeDictionaries`，定義背景、表面、卡片、邊框、強調色、
+  文字、滑鼠移入等筆刷。
 - `ThemeService.ApplyTheme` 動態替換合併字典，並以「先切相反主題再切目標主題」
   強制 WinUI 重新評估 `ThemeResource`。
 - 共用尺寸與樣式集中於 `Styles/CommonStyles.xaml`（4 DIP 格線、28 DIP 列高、圓角）。
@@ -215,9 +219,11 @@ ExplorerTabViewModel.LoadDirectoryInternalAsync(current, isSilentRefresh: true)
 `tests/MiniExplorer.Tests` 以 xUnit 驗證不依賴 UI 的核心邏輯：
 
 - `FileSystemServiceTests`：隱藏檔過濾、位元組格式化、麵包屑與檔名驗證。
-- `JsonSettingsServiceTests`：設定往返、損毀回退、書籤合併／取代匯入。
-- `ExplorerTabViewModelTests`：導覽歷史、篩選排序、原地更新、批次更新通知。
+- `JsonSettingsServiceTests`：設定往返（含每目錄排序）、損毀回退、書籤合併／取代匯入。
+- `ExplorerTabViewModelTests`：導覽歷史、篩選排序、每目錄排序還原、原地更新、批次更新通知。
 - `ExplorerPaneViewModelTests`：頁籤鎖定／關閉／復原、工作階段還原、重複釋放安全。
+- `DirectorySortServiceTests`：排序偏好的設定、正規化、載入與匯出。
+- `ShellFileOperationServiceTests`：建立複本命名、ZIP 壓縮／解壓縮等檔案操作。
 
 執行方式：
 

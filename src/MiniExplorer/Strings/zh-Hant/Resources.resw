@@ -50,6 +50,11 @@
   <data name="Theme_ForestGreen" xml:space="preserve"><value>森林綠</value></data>
   <data name="Theme_TwilightPurple" xml:space="preserve"><value>暮色紫</value></data>
   <data name="Theme_NeutralGray" xml:space="preserve"><value>中性灰</value></data>
+  <data name="Theme_SakuraPink" xml:space="preserve"><value>櫻花粉</value></data>
+  <data name="Theme_OceanTeal" xml:space="preserve"><value>海洋青</value></data>
+  <data name="Theme_SunsetOrange" xml:space="preserve"><value>日落橘</value></data>
+  <data name="Theme_CrimsonRed" xml:space="preserve"><value>緋紅焰</value></data>
+  <data name="Theme_MidnightIndigo" xml:space="preserve"><value>午夜靛</value></data>
   <data name="DisplayMode_System" xml:space="preserve"><value>跟隨系統</value></data>
   <data name="DisplayMode_Light" xml:space="preserve"><value>淺色</value></data>
   <data name="DisplayMode_Dark" xml:space="preserve"><value>深色</value></data>

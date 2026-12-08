@@ -31,8 +31,10 @@ public partial class App : Application
                 services.AddSingleton<ISettingsService, JsonSettingsService>();
                 services.AddSingleton<IFileSystemService, FileSystemService>();
                 services.AddSingleton<IFileOperationService, ShellFileOperationService>();
+                services.AddSingleton<IShellContextMenuService, ShellContextMenuService>();
                 services.AddSingleton<IFilePreviewService, FilePreviewService>();
                 services.AddSingleton<IShellIconService, ShellIconService>();
+                services.AddSingleton<IDirectorySortService, DirectorySortService>();
                 services.AddSingleton<IThemeService, ThemeService>();
                 services.AddSingleton<IWindowStateService, WindowStateService>();
 
