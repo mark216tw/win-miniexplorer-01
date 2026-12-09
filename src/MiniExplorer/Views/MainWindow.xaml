@@ -15,7 +15,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="24" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- Custom Compact Title Bar -->
@@ -129,6 +129,15 @@
                             </MenuFlyoutItem>
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem
+                                x:Uid="Toolbar_SystemContextMenuSettings"
+                                Text="右鍵選單系統選項設定"
+                                Click="OnOpenSystemContextMenuSettingsClick">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE700;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem
                                 x:Uid="Toolbar_About"
                                 Text="關於 mini檔案總管"
                                 Click="OnAboutClick">
@@ -185,8 +194,8 @@
                                 Click="OnBookmarkClick"
                                 PointerPressed="OnBookmarkPointerPressed">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <FontIcon Glyph="&#xE8B7;" FontSize="12" Foreground="{ThemeResource AppAccentBrush}" />
-                                    <TextBlock Text="{x:Bind Name}" FontSize="12" />
+                                    <FontIcon Glyph="&#xE8B7;" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" Foreground="{ThemeResource AppAccentBrush}" />
+                                    <TextBlock Text="{x:Bind Name}" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
                                 </StackPanel>
                                 <Button.ContextFlyout>
                                     <MenuFlyout>
@@ -224,7 +233,8 @@
                         <TextBlock
                             x:Uid="QuickAccessHeader"
                             Text="快速存取"
-                            Style="{StaticResource CompactSectionHeaderStyle}" />
+                            Style="{StaticResource CompactSectionHeaderStyle}"
+                            FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
                         <TreeView
                             x:Name="QuickAccessTreeView"
                             SelectionMode="Single"
@@ -235,6 +245,7 @@
                                 <DataTemplate x:DataType="models:FolderTreeNode">
                                     <TreeViewItem
                                         Style="{StaticResource CompactTreeViewItemStyle}"
+                                        MinHeight="{Binding RowHeight, Source={StaticResource SharedTypography}}"
                                         ItemsSource="{x:Bind Children}"
                                         HasUnrealizedChildren="{x:Bind HasUnrealizedChildren, Mode=OneWay}">
                                         <TreeViewItem.ContextFlyout>
@@ -267,8 +278,8 @@
                                             </MenuFlyout>
                                         </TreeViewItem.ContextFlyout>
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                            <FontIcon Glyph="{x:Bind Glyph}" FontSize="13" Foreground="{ThemeResource AppAccentBrush}" />
-                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource CompactBodyTextStyle}" />
+                                            <FontIcon Glyph="{x:Bind Glyph}" FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}" Foreground="{ThemeResource AppAccentBrush}" />
+                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource CompactBodyTextStyle}" FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}" />
                                         </StackPanel>
                                     </TreeViewItem>
                                 </DataTemplate>
@@ -279,6 +290,7 @@
                             x:Uid="DrivesHeader"
                             Text="本機磁碟"
                             Style="{StaticResource CompactSectionHeaderStyle}"
+                            FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
                             Margin="8,8,8,4" />
                         <TreeView
                             x:Name="DrivesTreeView"
@@ -290,6 +302,7 @@
                                 <DataTemplate x:DataType="models:FolderTreeNode">
                                     <TreeViewItem
                                         Style="{StaticResource CompactTreeViewItemStyle}"
+                                        MinHeight="{Binding RowHeight, Source={StaticResource SharedTypography}}"
                                         ItemsSource="{x:Bind Children}"
                                         HasUnrealizedChildren="{x:Bind HasUnrealizedChildren, Mode=OneWay}">
                                         <TreeViewItem.ContextFlyout>
@@ -322,8 +335,8 @@
                                             </MenuFlyout>
                                         </TreeViewItem.ContextFlyout>
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                            <FontIcon Glyph="{x:Bind Glyph}" FontSize="13" Foreground="{ThemeResource AppAccentBrush}" />
-                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource CompactBodyTextStyle}" />
+                                            <FontIcon Glyph="{x:Bind Glyph}" FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}" Foreground="{ThemeResource AppAccentBrush}" />
+                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource CompactBodyTextStyle}" FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}" />
                                         </StackPanel>
                                     </TreeViewItem>
                                 </DataTemplate>
@@ -404,7 +417,8 @@
         <!-- Compact Status Bar -->
         <Grid
             Grid.Row="4"
-            Padding="12,0"
+            MinHeight="24"
+            Padding="12,3"
             Background="{ThemeResource AppCardBackgroundBrush}"
             BorderBrush="{ThemeResource AppBorderBrush}"
             BorderThickness="0,1,0,0">
@@ -415,11 +429,13 @@
             <TextBlock
                 Grid.Column="0"
                 Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
-                Style="{StaticResource CompactCaptionTextStyle}" />
+                Style="{StaticResource CompactCaptionTextStyle}"
+                FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
             <TextBlock
                 Grid.Column="1"
                 Text="{x:Bind ViewModel.DriveFreeSpaceText, Mode=OneWay}"
-                Style="{StaticResource CompactCaptionTextStyle}" />
+                Style="{StaticResource CompactCaptionTextStyle}"
+                FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
         </Grid>
     </Grid>
 </Window>

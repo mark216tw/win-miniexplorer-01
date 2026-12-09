@@ -16,6 +16,7 @@
             <helpers:InverseBoolConverter x:Key="InverseBoolConverter" />
             <helpers:NullToVisibilityConverter x:Key="NullToVisibilityConverter" />
             <helpers:NullToVisibilityConverter x:Key="InverseNullToVisibilityConverter" Invert="True" />
+            <helpers:BoolToFontWeightConverter x:Key="BoolToFontWeightConverter" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

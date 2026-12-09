@@ -18,6 +18,7 @@
   <data name="Toolbar_PinBookmark.ToolTipService.ToolTip" xml:space="preserve"><value>將目前資料夾加入書籤列</value></data>
   <data name="Toolbar_ImportBookmarks.Text" xml:space="preserve"><value>匯入書籤 (JSON)</value></data>
   <data name="Toolbar_ExportBookmarks.Text" xml:space="preserve"><value>匯出書籤 (JSON)</value></data>
+  <data name="Toolbar_SystemContextMenuSettings.Text" xml:space="preserve"><value>右鍵選單系統選項設定</value></data>
   <data name="Toolbar_About.Text" xml:space="preserve"><value>關於 mini檔案總管</value></data>
   <data name="Toolbar_DualPane.ToolTipService.ToolTip" xml:space="preserve"><value>切換雙窗格模式 (F3)</value></data>
   <data name="Toolbar_PreviewPane.ToolTipService.ToolTip" xml:space="preserve"><value>切換右側預覽窗格 (Alt+P)</value></data>
@@ -43,6 +44,8 @@
   <data name="Settings_Title" xml:space="preserve"><value>設定與外觀</value></data>
   <data name="Settings_DisplayMode.Text" xml:space="preserve"><value>顯示模式</value></data>
   <data name="Settings_ThemePreset.Text" xml:space="preserve"><value>主題色彩</value></data>
+  <data name="Settings_DisplayFontSize.Text" xml:space="preserve"><value>顯示字型大小</value></data>
+  <data name="Settings_SystemContextMenu.Text" xml:space="preserve"><value>右鍵選單第一層系統選項</value></data>
   <data name="Settings_General.Text" xml:space="preserve"><value>一般偏好</value></data>
   <data name="Settings_About.Text" xml:space="preserve"><value>關於 mini檔案總管</value></data>
   <data name="Theme_ClassicBlue" xml:space="preserve"><value>經典藍</value></data>

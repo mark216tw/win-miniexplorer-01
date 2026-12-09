@@ -1,5 +1,7 @@
 using System.ComponentModel;
+using Com.MiniExplorer.Helpers;
 using Com.MiniExplorer.Models;
+using Com.MiniExplorer.Services;
 using Com.MiniExplorer.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -106,6 +108,8 @@ public sealed partial class ExplorerPaneControl : UserControl
     public event EventHandler<string>? ShowPropertiesRequested;
     public event EventHandler<(IReadOnlyList<string> Paths, string Destination, bool IsMove)>? FilesDropped;
     public event EventHandler? ColumnWidthsChanged;
+
+    public Func<IReadOnlyList<FileSystemItem>, (IShellContextMenuSession? Session, IReadOnlyList<ShellMenuItemInfo> MatchedItems, IntPtr OwnerHwnd)>? FirstLevelSystemMenuProvider { get; set; }
 
     public IReadOnlyList<FileSystemItem> GetSelectedItems()
     {
@@ -240,10 +244,29 @@ public sealed partial class ExplorerPaneControl : UserControl
 
     private void UpdateViewModeVisibility()
     {
-        var isThumbnails = Pane?.SelectedTab?.ViewMode == FileViewMode.Thumbnails;
+        var tab = Pane?.SelectedTab;
+        var isThumbnails = tab?.ViewMode == FileViewMode.Thumbnails;
         DetailsHeaderGrid.Visibility = isThumbnails ? Visibility.Collapsed : Visibility.Visible;
         DetailsListView.Visibility = isThumbnails ? Visibility.Collapsed : Visibility.Visible;
         ThumbnailsGridView.Visibility = isThumbnails ? Visibility.Visible : Visibility.Collapsed;
+
+        // Bind ItemsSource only on the active view to avoid hidden GridView/ListView layout churn.
+        if (isThumbnails)
+        {
+            DetailsListView.ItemsSource = null;
+            if (!ReferenceEquals(ThumbnailsGridView.ItemsSource, tab?.Items))
+            {
+                ThumbnailsGridView.ItemsSource = tab?.Items;
+            }
+        }
+        else
+        {
+            ThumbnailsGridView.ItemsSource = null;
+            if (!ReferenceEquals(DetailsListView.ItemsSource, tab?.Items))
+            {
+                DetailsListView.ItemsSource = tab?.Items;
+            }
+        }
     }
 
     private void UpdateActiveBorder()
@@ -425,8 +448,7 @@ public sealed partial class ExplorerPaneControl : UserControl
             direction,
             NameSortButton,
             NameColumnText,
-            NameSortIcon,
-            NameSortIndicatorBar);
+            NameSortIcon);
         ApplySortIndicator(
             FileSortColumn.DateModified,
             "修改日期",
@@ -434,8 +456,7 @@ public sealed partial class ExplorerPaneControl : UserControl
             direction,
             DateSortButton,
             DateColumnText,
-            DateSortIcon,
-            DateSortIndicatorBar);
+            DateSortIcon);
         ApplySortIndicator(
             FileSortColumn.Type,
             "類型",
@@ -443,8 +464,7 @@ public sealed partial class ExplorerPaneControl : UserControl
             direction,
             TypeSortButton,
             TypeColumnText,
-            TypeSortIcon,
-            TypeSortIndicatorBar);
+            TypeSortIcon);
         ApplySortIndicator(
             FileSortColumn.Size,
             "大小",
@@ -452,8 +472,7 @@ public sealed partial class ExplorerPaneControl : UserControl
             direction,
             SizeSortButton,
             SizeColumnText,
-            SizeSortIcon,
-            SizeSortIndicatorBar);
+            SizeSortIcon);
     }
 
     private void ApplySortIndicator(
@@ -463,8 +482,7 @@ public sealed partial class ExplorerPaneControl : UserControl
         FileSortDirection direction,
         Button button,
         TextBlock titleText,
-        FontIcon sortIcon,
-        Border indicatorBar)
+        FontIcon sortIcon)
     {
         var isActive = direction != FileSortDirection.None && activeColumn == column;
         var accentBrush = GetThemeBrush("AppAccentBrush");
@@ -482,7 +500,6 @@ public sealed partial class ExplorerPaneControl : UserControl
 
             sortIcon.Glyph = isAscending ? "\uE70E" : "\uE70D";
             sortIcon.Opacity = 1.0;
-            indicatorBar.Visibility = Visibility.Visible;
 
             var tooltip = isAscending
                 ? $"{label} — 目前排序：升冪（目錄優先；點擊切換為降冪）"
@@ -500,7 +517,6 @@ public sealed partial class ExplorerPaneControl : UserControl
 
             sortIcon.Glyph = "\uE8CB";
             sortIcon.Opacity = 0.35;
-            indicatorBar.Visibility = Visibility.Collapsed;
 
             ToolTipService.SetToolTip(button, $"{label} — 未排序（點擊以升冪排序）");
         }
@@ -620,7 +636,7 @@ public sealed partial class ExplorerPaneControl : UserControl
         }
     }
 
-    private async void OnFileDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    private void OnFileDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
         if (sender is not ListViewBase listView)
         {
@@ -635,15 +651,43 @@ public sealed partial class ExplorerPaneControl : UserControl
 
         if (item is not null)
         {
-            OpenItemRequested?.Invoke(this, item);
             e.Handled = true;
+            // Defer navigation until after ListView/GridView finishes processing the DoubleTapped gesture.
+            var targetItem = item;
+            if (!DispatcherQueue.TryEnqueue(() =>
+            {
+                if (targetItem.IsDirectory && listView.SelectedItems.Count > 0)
+                {
+                    listView.SelectedItems.Clear();
+                }
+
+                OpenItemRequested?.Invoke(this, targetItem);
+            }))
+            {
+                OpenItemRequested?.Invoke(this, targetItem);
+            }
+
             return;
         }
 
         if (Pane?.SelectedTab is { CanGoUp: true } tab)
         {
-            await tab.GoUpAsync();
             e.Handled = true;
+            _ = DispatcherQueue.TryEnqueue(async () =>
+            {
+                if (listView.SelectedItems.Count > 0)
+                {
+                    listView.SelectedItems.Clear();
+                }
+
+                try
+                {
+                    await tab.GoUpAsync();
+                }
+                catch
+                {
+                }
+            });
         }
     }
 
@@ -939,6 +983,8 @@ public sealed partial class ExplorerPaneControl : UserControl
             showExplorer.Click += (_, _) => OpenInExplorerRequested?.Invoke(this, primary.FullPath);
             flyout.Items.Add(showExplorer);
 
+            AppendConfiguredFirstLevelSystemItems(flyout, selected);
+
             var systemMenu = new MenuFlyoutItem { Text = "顯示更多系統選項 (Windows 選單)", Icon = new FontIcon { Glyph = "\uE712" } };
             systemMenu.Click += (_, _) => SystemContextMenuRequested?.Invoke(this, selected.Select(i => i.FullPath).ToList());
             flyout.Items.Add(systemMenu);
@@ -1120,6 +1166,132 @@ public sealed partial class ExplorerPaneControl : UserControl
         }
 
         return flyout;
+    }
+
+    private void AppendConfiguredFirstLevelSystemItems(MenuFlyout flyout, IReadOnlyList<FileSystemItem> selected)
+    {
+        if (FirstLevelSystemMenuProvider is null || selected.Count == 0)
+        {
+            return;
+        }
+
+        var (session, matchedItems, ownerHwnd) = FirstLevelSystemMenuProvider(selected);
+        if (session is null)
+        {
+            return;
+        }
+
+        if (matchedItems.Count == 0)
+        {
+            session.Dispose();
+            return;
+        }
+
+        flyout.Items.Add(new MenuFlyoutSeparator());
+
+        foreach (var item in matchedItems)
+        {
+            var menuElement = CreateShellMenuElement(item, session, ownerHwnd);
+            if (menuElement is not null)
+            {
+                flyout.Items.Add(menuElement);
+            }
+        }
+
+        flyout.Closed += (_, _) =>
+        {
+            // Defer disposal so MenuFlyoutItem.Click executes before the COM session is released.
+            if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => session.Dispose()))
+            {
+                session.Dispose();
+            }
+        };
+    }
+
+    private MenuFlyoutItemBase? CreateShellMenuElement(
+        ShellMenuItemInfo item,
+        IShellContextMenuSession session,
+        IntPtr ownerHwnd)
+    {
+        if (item.IsSeparator)
+        {
+            return new MenuFlyoutSeparator();
+        }
+
+        if (string.IsNullOrWhiteSpace(item.DisplayName))
+        {
+            return null;
+        }
+
+        if (item.HasSubMenu && item.SubItems.Count > 0)
+        {
+            var subMenu = new MenuFlyoutSubItem
+            {
+                Text = item.DisplayName,
+                IsEnabled = item.IsEnabled,
+                Icon = new FontIcon { Glyph = ResolveShellMenuIconGlyph(item, isSubMenu: true) }
+            };
+
+            foreach (var child in item.SubItems)
+            {
+                var childElement = CreateShellMenuElement(child, session, ownerHwnd);
+                if (childElement is not null)
+                {
+                    subMenu.Items.Add(childElement);
+                }
+            }
+
+            return subMenu.Items.Count > 0 ? subMenu : null;
+        }
+
+        var menuItem = new MenuFlyoutItem
+        {
+            Text = item.DisplayName,
+            IsEnabled = item.IsEnabled,
+            Icon = new FontIcon { Glyph = ResolveShellMenuIconGlyph(item, isSubMenu: false) }
+        };
+        var commandId = item.CommandId;
+        menuItem.Click += (_, _) => session.InvokeCommand(commandId, ownerHwnd);
+        return menuItem;
+    }
+
+    private static string ResolveShellMenuIconGlyph(ShellMenuItemInfo item, bool isSubMenu)
+    {
+        var text = $"{item.DisplayName} {item.Verb}".ToLowerInvariant();
+
+        if (text.Contains("7-zip") || text.Contains("7zip") || text.Contains("winrar")
+            || text.Contains("bandizip") || text.Contains("zip") || text.Contains("rar")
+            || text.Contains("壓縮") || text.Contains("解壓縮") || text.Contains("extract")
+            || text.Contains("archive"))
+        {
+            return "\uF012";
+        }
+
+        if (text.Contains("code") || text.Contains("notepad") || text.Contains("sublime")
+            || text.Contains("cursor") || text.Contains("編輯") || text.Contains("edit"))
+        {
+            return "\uE943";
+        }
+
+        if (text.Contains("terminal") || text.Contains("powershell") || text.Contains("cmd")
+            || text.Contains("bash") || text.Contains("終端機"))
+        {
+            return "\uE756";
+        }
+
+        if (text.Contains("傳送到") || text.Contains("send to") || text.Contains("sendto")
+            || text.Contains("共用") || text.Contains("share"))
+        {
+            return "\uE72D";
+        }
+
+        if (text.Contains("defender") || text.Contains("掃描") || text.Contains("scan")
+            || text.Contains("安全") || text.Contains("security") || text.Contains("病毒"))
+        {
+            return "\uE7EF";
+        }
+
+        return isSubMenu ? "\uEA86" : "\uE8A7";
     }
 
     private static void AddSortColumnMenuItem(

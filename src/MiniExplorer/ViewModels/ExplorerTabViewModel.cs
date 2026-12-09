@@ -56,6 +56,9 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
     public partial bool IsLocked { get; set; }
 
     [ObservableProperty]
+    public partial bool IsSelected { get; set; }
+
+    [ObservableProperty]
     public partial string FilterText { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -264,10 +267,11 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
 
     private async Task LoadDirectoryInternalAsync(string path, bool isSilentRefresh = false)
     {
-        _loadCts?.Cancel();
-        _loadCts?.Dispose();
-        _loadCts = new CancellationTokenSource();
-        var token = _loadCts.Token;
+        var previousCts = _loadCts;
+        var cts = new CancellationTokenSource();
+        _loadCts = cts;
+        previousCts?.Cancel();
+        var token = cts.Token;
 
         var isSameDirectory = string.Equals(CurrentPath, path, StringComparison.OrdinalIgnoreCase);
 
@@ -374,6 +378,13 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
             {
                 IsLoading = false;
             }
+
+            if (ReferenceEquals(_loadCts, cts))
+            {
+                _loadCts = null;
+            }
+
+            cts.Dispose();
         }
     }
 
@@ -472,10 +483,16 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
             }
         }
 
-        var incomingPaths = new HashSet<string>(result.Select(i => i.FullPath), StringComparer.OrdinalIgnoreCase);
+        var incomingKeys = new HashSet<(string Path, string Name, bool IsDirectory)>(result.Count);
+        foreach (var item in result)
+        {
+            incomingKeys.Add((item.FullPath.ToUpperInvariant(), item.Name, item.IsDirectory));
+        }
+
         for (var i = Items.Count - 1; i >= 0; i--)
         {
-            if (!incomingPaths.Contains(Items[i].FullPath))
+            var existing = Items[i];
+            if (!incomingKeys.Contains((existing.FullPath.ToUpperInvariant(), existing.Name, existing.IsDirectory)))
             {
                 Items.RemoveAt(i);
             }
@@ -507,8 +524,11 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
 
             if (existingIndex >= 0)
             {
-                Items.Move(existingIndex, targetIndex);
-                Items[targetIndex].UpdateMetadataFrom(desired);
+                // Avoid ObservableCollection.Move because WinUI 3 ListView/GridView can throw E_INVALIDARG on Move notifications.
+                var existingItem = Items[existingIndex];
+                Items.RemoveAt(existingIndex);
+                Items.Insert(targetIndex, existingItem);
+                existingItem.UpdateMetadataFrom(desired);
             }
             else
             {
@@ -521,10 +541,25 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
 
     private void UpdateBreadcrumbs(string path)
     {
-        Breadcrumbs.Clear();
-        foreach (var segment in PathHelper.BuildBreadcrumbs(path))
+        var segments = PathHelper.BuildBreadcrumbs(path);
+
+        var commonPrefix = 0;
+        var minCount = Math.Min(Breadcrumbs.Count, segments.Count);
+        while (commonPrefix < minCount
+            && string.Equals(Breadcrumbs[commonPrefix].FullPath, segments[commonPrefix].FullPath, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Breadcrumbs[commonPrefix].Name, segments[commonPrefix].Name, StringComparison.Ordinal))
         {
-            Breadcrumbs.Add(segment);
+            commonPrefix++;
+        }
+
+        for (var i = Breadcrumbs.Count - 1; i >= commonPrefix; i--)
+        {
+            Breadcrumbs.RemoveAt(i);
+        }
+
+        for (var i = commonPrefix; i < segments.Count; i++)
+        {
+            Breadcrumbs.Add(segments[i]);
         }
     }
 
@@ -578,70 +613,83 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _iconCts?.Cancel();
-        _iconCts?.Dispose();
-        _iconCts = new CancellationTokenSource();
-        var token = _iconCts.Token;
+        var previousIconCts = _iconCts;
+        var cts = new CancellationTokenSource();
+        _iconCts = cts;
+        previousIconCts?.Cancel();
         var large = ViewMode == FileViewMode.Thumbnails;
 
-        _ = LoadIconsSequentialAsync(snapshot, large, token);
+        _ = LoadIconsSequentialAsync(snapshot, large, cts);
     }
 
     private async Task LoadIconsSequentialAsync(
         List<FileSystemItem> items,
         bool large,
-        CancellationToken token)
+        CancellationTokenSource cts)
     {
-        if (_shellIconService is null)
+        var token = cts.Token;
+        try
         {
-            return;
+            if (_shellIconService is null)
+            {
+                return;
+            }
+
+            // Let the UI render the new directory listing immediately before fetching uncached icons.
+            await Task.Yield();
+
+            var syncBatchCount = 0;
+            foreach (var item in items)
+            {
+                if (token.IsCancellationRequested || _disposed)
+                {
+                    return;
+                }
+
+                var cached = _shellIconService.TryGetCachedIcon(item, large);
+                if (cached is not null)
+                {
+                    if (!ReferenceEquals(item.Icon, cached))
+                    {
+                        item.Icon = cached;
+                    }
+
+                    if (++syncBatchCount >= 48)
+                    {
+                        syncBatchCount = 0;
+                        await Task.Yield();
+                    }
+
+                    continue;
+                }
+
+                syncBatchCount = 0;
+                try
+                {
+                    var icon = await _shellIconService.GetIconAsync(item, large, token);
+                    if (icon is not null && !token.IsCancellationRequested)
+                    {
+                        item.Icon = icon;
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "延遲載入圖示略過：{Path}", item.FullPath);
+                }
+            }
         }
-
-        // Let the UI render the new directory listing immediately before fetching uncached icons.
-        await Task.Yield();
-
-        var syncBatchCount = 0;
-        foreach (var item in items)
+        finally
         {
-            if (token.IsCancellationRequested || _disposed)
+            if (ReferenceEquals(_iconCts, cts))
             {
-                return;
+                _iconCts = null;
             }
 
-            var cached = _shellIconService.TryGetCachedIcon(item, large);
-            if (cached is not null)
-            {
-                if (!ReferenceEquals(item.Icon, cached))
-                {
-                    item.Icon = cached;
-                }
-
-                if (++syncBatchCount >= 48)
-                {
-                    syncBatchCount = 0;
-                    await Task.Yield();
-                }
-
-                continue;
-            }
-
-            syncBatchCount = 0;
-            try
-            {
-                var icon = await _shellIconService.GetIconAsync(item, large, token);
-                if (icon is not null && !token.IsCancellationRequested)
-                {
-                    item.Icon = icon;
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "延遲載入圖示略過：{Path}", item.FullPath);
-            }
+            cts.Dispose();
         }
     }
 
@@ -654,10 +702,8 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         _loadCts?.Cancel();
-        _loadCts?.Dispose();
         _loadCts = null;
         _iconCts?.Cancel();
-        _iconCts?.Dispose();
         _iconCts = null;
         _directoryWatcher?.Dispose();
         _directoryWatcher = null;

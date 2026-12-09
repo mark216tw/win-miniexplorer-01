@@ -4,6 +4,120 @@
 
 ---
 
+## 2026-12-09 - v1.4.2
+
+### 目標
+將清單滑鼠移過（PointerOver）的高亮底色調淺，並進一步修正 7-Zip 解壓縮後雙擊進入目錄時發生 WinUI 3 `Microsoft.UI.Xaml.dll` 當機（`0x80070057` / `0x8000ffff`）的問題。
+
+### 變更
+- 調淺清單滑鼠移過效果顏色：
+  - 更新 `Styles/Themes/` 全部 10 款主題（淺色與深色模式）的 `ListViewItemBackgroundPointerOver` 與 `GridViewItemBackgroundPointerOver`，將原色彩往 `AppSurfaceBrush` 淡化約 55%，使滑鼠滑過目錄與檔案時的動態底色更柔和不搶眼。
+- 修復雙擊進入剛解壓縮目錄時的 WinUI 3 當機與補齊診斷紀錄：
+  - `Views/Controls/ExplorerPaneControl.xaml.cs`：`OnFileDoubleTapped` 改以 `DispatcherQueue.TryEnqueue` 延後至雙擊手勢路由結束後再清空選取並觸發導覽，避免熱快取目錄在極短時間內完成載入並透過 `NotifyCollectionChangedAction.Reset` 拆解正在處理手勢的 `ListViewItem` 容器而觸發 `E_INVALIDARG`／`E_UNEXPECTED`。
+  - `Views/Controls/ExplorerPaneControl.xaml` 與 `ExplorerPaneControl.xaml.cs`：`DetailsListView` 與 `ThumbnailsGridView` 改由 `UpdateViewModeVisibility` 僅將 `ItemsSource` 繫結於目前顯示中的檢視元件，避免隱藏的 `GridView` 同時接收集合變更通知。
+  - `ViewModels/ExplorerTabViewModel.cs`：`UpdateBreadcrumbs` 改採共同前綴增量更新（保留相同前段、僅移除尾端多餘區段並附加新區段），避免 `BreadcrumbBar` 每次進入子目錄都經歷整批 `Clear()` + 重建。
+  - `App.xaml.cs`：於 `UnhandledException` 與 `AppDomain.CurrentDomain.UnhandledException` 補上寫入 `%AppData%\MiniExplorer\crash.log` 的致命錯誤紀錄（不輸出主控台），方便日後若仍有異常可直接定位精確堆疊。
+- 版本與文件：更新 `Directory.Build.props`（`1.4.2`）、`CHANGELOG.md` 與 `RELEASE_NOTES.md`。
+
+### 問題與解法
+- v1.4.1 實測於 7-Zip 解壓縮後進入目錄仍於 `Microsoft.UI.Xaml.dll` 發生 `0xc000027b`（`0x80070057` 與 `0x8000ffff`）→ 排除同步雙擊手勢期間拆解容器、隱藏 `GridView` 同步更新與 `BreadcrumbBar` 整批清除重繪等 WinUI 3 常見觸發點，並加入 `crash.log` 診斷記錄。
+
+### 待辦／已知限制
+- 僅支援 Windows 11 x64（不支援 ARM64）。
+
+---
+
+## 2026-12-09 - v1.4.1
+
+### 目標
+移除清單焦點與選取項目的框線（僅保留底色）、修復操作 7-Zip 解壓縮後進入解壓縮目錄導致應用程式當掉的問題，並更換右鍵選單第一層系統選項圖示。
+
+### 變更
+- 清單焦點／選取項目去框線：
+  - `Styles/CommonStyles.xaml`：`CompactListViewItemStyle` 與 `CompactGridViewItemStyle` 改為 `BorderThickness="0"`、`UseSystemFocusVisuals="False"`、`FocusVisualPrimaryThickness="0"`、`FocusVisualSecondaryThickness="0"`，僅保留主題選取底色。
+  - `Views/Controls/ExplorerPaneControl.xaml` 與 `ExplorerPaneControl.xaml.cs`：移除選取與容器更新時動態套用的外框筆刷邏輯（`ContainerContentChanging`、`UpdateSelectionContainerBorders`、`ApplyItemContainerSelectionBorder`）。
+- 修復 7-Zip 解壓縮後進入目錄當機（`Microsoft.UI.Xaml.dll` `0xc000027b` / `E_INVALIDARG` `0x80070057` 與 `combase.dll` `RO_E_CLOSED` `0x80000019`）：
+  - `ViewModels/ExplorerTabViewModel.cs`：`SyncItemsInPlace` 改以 `RemoveAt` + `Insert` 取代 `Items.Move`（避免 WinUI 3 `ListView`／`GridView` 處理 `NotifyCollectionChangedAction.Move` 觸發 `E_INVALIDARG`），並修正比對鍵避免重複項；同時改善 `_loadCts`／`_iconCts` 的取消與釋放時機，避免執行中的非同步 WinRT 縮圖載入存取已釋放的 `CancellationTokenSource`。
+  - `Services/ShellContextMenuService.cs`：`ShellContextMenuSession` 加入 `_isInvoking`／`_disposePending` 重入保護（防止殼層延伸功能在 `InvokeCommand` 期間泵送訊息時被延遲的 `Dispose` 提前釋放），並於 UI STA 執行緒確實透過 `Marshal.FinalReleaseComObject` 釋放 `IShellFolder`／`IContextMenu` RCW，避免交由 MTA Finalizer 執行緒釋放 7-Zip COM 物件。
+  - `Views/Controls/ExplorerPaneControl.xaml.cs`、`Views/MainWindow.xaml.cs` 與 `Views/Controls/PreviewPaneControl.xaml.cs`：進入目錄前先清空清單選取狀態並補齊雙擊與圖片預覽的例外防護。
+- 右鍵選單第一層系統選項圖示：
+  - `Views/Controls/ExplorerPaneControl.xaml.cs`：移除原本與「顯示更多系統選項」重複的 `\uE712`（`...`）圖示，改由 `ResolveShellMenuIconGlyph` 依項目語意自動套用 Fluent 圖示（壓縮工具 `\uF012`、編輯器 `\uE943`、終端機 `\uE756`、傳送到／共用 `\uE72D`、安全性掃描 `\uE7EF`，預設子選單 `\uEA86`、預設動作 `\uE8A7`）。
+- 版本與文件：更新 `Directory.Build.props`（`1.4.1`）、`CHANGELOG.md` 與 `RELEASE_NOTES.md`。
+
+### 問題與解法
+- 檢視 Windows 應用程式事件紀錄確認 4 次當機皆為 `Microsoft.UI.Xaml.dll` `0xc000027b`，內層錯誤碼分別為 `0x80070057`（`E_INVALIDARG`）與 `0x80000019`（`RO_E_CLOSED`）→ 針對 `SyncItemsInPlace` 的 `ObservableCollection.Move`、`CancellationTokenSource` 提前釋放、以及 `ShellContextMenuSession` COM 生命週期進行一併修正。
+
+### 待辦／已知限制
+- 僅支援 Windows 11 x64（不支援 ARM64）。
+
+---
+
+## 2026-12-09 - v1.4.0
+
+### 目標
+強化使用中頁籤與清單焦點／選取項目的視覺辨識度，並新增目錄與檔案右鍵選單第一層可自訂顯示 Windows 系統選項的功能。
+
+### 變更
+- 使用中頁籤視覺強化：
+  - 更新 `Styles/Themes/` 全部 10 款主題（淺色與深色模式）新增 `AppActiveTabBackgroundBrush`、`AppActiveTabBorderBrush` 及 WinUI `TabView` 專屬主題資源（`TabViewBackground`、`TabViewItemHeaderBackgroundSelected`、`TabViewItemHeaderForegroundSelected`、`TabViewItemHeaderForeground` 等）。
+  - `ViewModels/ExplorerTabViewModel.cs` 與 `ViewModels/ExplorerPaneViewModel.cs` 新增並同步 `IsSelected` 狀態；新增 `Helpers/BoolToFontWeightConverter.cs` 並於 `App.xaml` 註冊；`Views/Controls/ExplorerPaneControl.xaml` 為使用中頁籤加入底部 3 DIP 強調色指示條與粗體標題。
+- 清單焦點／選取項目視覺強化：
+  - 全部 10 款主題新增高對比選取背景與外框筆刷（`AppListSelectedBackgroundBrush`、`AppListSelectedPointerOverBrush`、`AppListSelectedBorderBrush`）並覆寫 `ListViewItem`／`GridViewItem` 選取背景與左側指示條資源。
+  - `Styles/CommonStyles.xaml` 強化 `CompactListViewItemStyle` 並新增 `CompactGridViewItemStyle`（2 DIP 強調色鍵盤焦點外框與圓角）；`Views/Controls/ExplorerPaneControl.xaml` 與 `ExplorerPaneControl.xaml.cs` 於選取與容器更新時同步套用強調色外框。
+- 目錄／檔案右鍵選單第一層系統選項設定：
+  - 新增 `Models/SystemContextMenuSettings.cs`、`Models/ShellMenuItemInfo.cs`、`Helpers/ShellContextMenuMatcher.cs` 與 `Services/IShellContextMenuSession.cs`；擴充 `Models/AppSettings.cs`、`ViewModels/SettingsViewModel.cs` 與 `ViewModels/MainViewModel.cs` 保存設定至 `settings.json`。
+  - 擴充 `Services/IShellContextMenuService.cs` 與 `Services/ShellContextMenuService.cs`：實作 `OpenContextMenuSession` 與 `QueryAvailableMenuItems`，支援透過 `IContextMenu`／`IContextMenu2`／`IContextMenu3` 枚舉頂層與子選單項目（含 `WM_INITMENUPOPUP` 延遲載入子選單如 7-Zip、傳送到）並於點擊時直接執行。
+  - `Views/MainWindow.xaml`、`Views/MainWindow.xaml.cs` 與 `Strings/zh-Hant/Resources.resw` 於「設定與外觀」及工具列「更多選項」新增「右鍵選單第一層系統選項設定」對話框，支援分別設定目錄與檔案、自動掃描本機已安裝系統選項、從範例檔案掃描以及自訂關鍵字新增。
+  - `Views/Controls/ExplorerPaneControl.xaml.cs` 依設定動態將符合的 Windows 系統選項（含子選單）直接注入第一層右鍵選單，並於選單關閉後以低優先序安全釋放 COM 工作階段。
+- 測試與文件：新增 `tests/MiniExplorer.Tests/Helpers/ShellContextMenuMatcherTests.cs`，擴充 `JsonSettingsServiceTests` 與 `ExplorerPaneViewModelTests`；更新 `Directory.Build.props`（`1.4.0`）、`CHANGELOG.md` 與 `RELEASE_NOTES.md`。
+
+### 問題與解法
+- WinUI 3 `MenuFlyout.Closed` 可能早於 `MenuFlyoutItem.Click` 觸發，若在 `Closed` 同步釋放 `IShellContextMenuSession` 會導致系統命令無法執行 → 於 `Closed` 改以 `DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, session.Dispose)` 延後釋放，確保點擊執行完成後仍能確實回收所有 COM 與 HMENU 資源。
+- 無法在已開啟的「設定與外觀」`ContentDialog` 內再開啟第二個 `ContentDialog` → 點擊設定按鈕時先關閉設定對話框並於 `ShowAsync()` 結束後開啟系統選項設定對話框，避免 WinUI 單一對話框限制例外。
+
+### 待辦／已知限制
+- 僅支援 Windows 11 x64（不支援 ARM64）。
+
+---
+
+## 2026-12-09 - v1.3.1
+
+### 目標
+移除排序欄位標題下方的橫條標示，並將應用程式圖示改為簡潔易辨識的幾何資料夾雙窗格圖案。
+
+### 變更
+- 排序欄位標示：`Views/Controls/ExplorerPaneControl.xaml` 與 `Views/Controls/ExplorerPaneControl.xaml.cs` 移除 `NameSortIndicatorBar`、`DateSortIndicatorBar`、`TypeSortIndicatorBar`、`SizeSortIndicatorBar` 四個底部橫條元件與相關顯示邏輯，改以粗體強調色標題與升降冪箭頭呈現目前排序狀態。
+- App 圖示：`Assets/AppIcon.png`（`256×256`）與 `Assets/AppIcon.ico`（包含 `16`、`24`、`32`、`48`、`64`、`256` 多解析度 PNG 封裝圖示）更新為簡潔 Fluent 藍色圓角資料夾搭配雙窗格白底標誌，提升小尺寸工作列與標題列的辨識度。
+- 版本與文件：更新 `Directory.Build.props`（`1.3.1`）、`CHANGELOG.md` 與 `RELEASE_NOTES.md`。
+
+### 問題與解法
+- 初版圖示前蓋外框描邊在 256×256 底部圓角處產生些微亮邊 → 改用 `SetClip` 僅於前蓋頂部內部繪製柔和反光線，確保圖示外緣乾淨俐落。
+
+### 待辦／已知限制
+- 僅支援 Windows 11 x64（不支援 ARM64）。
+
+---
+
+## 2026-12-08 - v1.3.0
+
+### 目標
+新增「顯示字型大小」設定，讓使用者可自由調整並即時套用全應用程式字型大小與對應列高。
+
+### 變更
+- 設定與排版模型：`Models/AppSettings.cs` 新增 `DisplayFontSize`（預設 `13`）；新增 `ViewModels/DisplayTypographyViewModel.cs` 集中管理正文字級（`10`～`22 pt`）與連動的次要字級、標題字級、縮圖字級、清單／樹狀列高、輸入框高度、清單圖示尺寸與縮圖格尺寸，並於 `App.xaml.cs` 註冊為全域資源 `SharedTypography`。
+- ViewModel 串接：更新 `ViewModels/SettingsViewModel.cs` 與 `ViewModels/MainViewModel.cs`，載入／儲存 `DisplayFontSize` 並提供 `StepDisplayFontSize` 與 `ResetDisplayFontSize`。
+- XAML 即時繫結：更新 `Styles/CommonStyles.xaml`、`Views/MainWindow.xaml`、`Views/Controls/ExplorerPaneControl.xaml`、`Views/Controls/PreviewPaneControl.xaml`，將書籤列、左側資料夾樹、分頁列、麵包屑與路徑／篩選列、欄位標題、詳細資料與縮圖清單、預覽窗格及狀態列全面繫結至 `SharedTypography`，調整時立即無閃爍生效且不截斷文字。
+- 設定介面與快捷鍵：`Views/MainWindow.xaml.cs` 於「設定與外觀」對話框新增「顯示字型大小」滑桿（含即時預覽與重設按鈕），並新增主視窗快捷鍵 `Ctrl + +`、`Ctrl + -`、`Ctrl + 0`；同步更新 `Strings/zh-Hant/Resources.resw`。
+- 測試與文件：新增 `tests/MiniExplorer.Tests/ViewModels/DisplayTypographyViewModelTests.cs` 並擴充 `JsonSettingsServiceTests`（共 37 項單元測試全數通過）；更新 `Directory.Build.props`（`1.3.0`）、`CHANGELOG.md` 與 `RELEASE_NOTES.md`。
+
+### 問題與解法
+- WinUI 3 的 `StaticResource` 與 `Style` `Setter` 無法在執行期動態響應一般數值資源變更，且 `CompactListViewItemStyle` 原有固定 `MinHeight="28"` 會阻礙小字級縮減列高 → 改採與 `SharedColumnLayout` 一致的 `SharedTypography`（`ObservableObject`）資源繫結，並將容器樣式 `MinHeight` 下限調整為 `24`，確保放大與縮小皆即時流暢套用。
+
+### 待辦／已知限制
+- 僅支援 Windows 11 x64（不支援 ARM64）。
+
+---
+
 ## 2026-12-08 - v1.2.0
 
 ### 目標

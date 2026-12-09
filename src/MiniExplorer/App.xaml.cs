@@ -43,6 +43,7 @@ public partial class App : Application
                 services.AddSingleton<PreviewPaneViewModel>();
                 services.AddSingleton<SettingsViewModel>();
                 services.AddSingleton<ColumnLayoutViewModel>();
+                services.AddSingleton<DisplayTypographyViewModel>();
                 services.AddSingleton<MainViewModel>();
 
                 services.AddSingleton<MainWindow>();
@@ -50,6 +51,7 @@ public partial class App : Application
             .Build();
 
         UnhandledException += OnUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
     }
 
     public IServiceProvider Services => _host.Services;
@@ -58,6 +60,7 @@ public partial class App : Application
     {
         _host.Start();
         Resources["SharedColumnLayout"] = _host.Services.GetRequiredService<ColumnLayoutViewModel>();
+        Resources["SharedTypography"] = _host.Services.GetRequiredService<DisplayTypographyViewModel>();
         _window = _host.Services.GetRequiredService<MainWindow>();
         _window.Closed += OnMainWindowClosed;
         _window.Activate();
@@ -86,5 +89,35 @@ public partial class App : Application
     {
         var logger = _host.Services.GetService<ILogger<App>>();
         logger?.LogCritical(e.Exception, "發生未處理的應用程式例外。");
+        WriteCrashLog("XamlUnhandledException", e.Exception, e.Message);
+    }
+
+    private void OnDomainUnhandledException(object sender, System.UnhandledExceptionEventArgs e)
+    {
+        var ex = e.ExceptionObject as Exception;
+        WriteCrashLog("DomainUnhandledException", ex, ex?.Message ?? e.ExceptionObject?.ToString());
+    }
+
+    private static void WriteCrashLog(string source, Exception? exception, string? message)
+    {
+        try
+        {
+            var dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "MiniExplorer");
+            Directory.CreateDirectory(dir);
+            var logPath = Path.Combine(dir, "crash.log");
+            var version = typeof(App).Assembly.GetName().Version?.ToString() ?? "unknown";
+            var entry =
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] v{version} {source}{Environment.NewLine}" +
+                $"Message: {message}{Environment.NewLine}" +
+                $"HResult: 0x{(exception?.HResult ?? 0):X8}{Environment.NewLine}" +
+                $"{exception}{Environment.NewLine}" +
+                $"------------------------------------------------------------{Environment.NewLine}";
+            File.AppendAllText(logPath, entry);
+        }
+        catch
+        {
+        }
     }
 }

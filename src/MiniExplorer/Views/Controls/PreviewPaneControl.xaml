@@ -18,7 +18,7 @@
                 <TextBlock
                     x:Uid="PreviewHeader"
                     Text="預覽"
-                    FontSize="{StaticResource CompactFontSizeTitle}"
+                    FontSize="{Binding TitleFontSize, Source={StaticResource SharedTypography}}"
                     FontWeight="SemiBold"
                     Foreground="{ThemeResource AppTextPrimaryBrush}" />
                 <ProgressRing
@@ -36,6 +36,7 @@
                     x:Uid="PreviewEmptyText"
                     Text="選取檔案以檢視預覽與詳細資訊"
                     Style="{StaticResource CompactCaptionTextStyle}"
+                    FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
                     TextWrapping="Wrap"
@@ -70,7 +71,7 @@
                         AcceptsReturn="True"
                         TextWrapping="Wrap"
                         FontFamily="Cascadia Mono, Consolas, Courier New"
-                        FontSize="12"
+                        FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
                         ScrollViewer.VerticalScrollBarVisibility="Auto"
                         ScrollViewer.HorizontalScrollBarVisibility="Auto"
                         Background="{ThemeResource AppSurfaceBrush}"
@@ -79,6 +80,7 @@
                         Grid.Row="1"
                         Text="僅顯示前 64 KB 內容"
                         Style="{StaticResource CompactCaptionTextStyle}"
+                        FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
                         Visibility="{x:Bind ViewModel.Preview.IsTextTruncated, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                 </Grid>
 
@@ -93,6 +95,7 @@
                         x:Uid="PreviewUnsupportedText"
                         Text="此檔案類型不支援即時預覽"
                         Style="{StaticResource CompactCaptionTextStyle}"
+                        FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
                         TextAlignment="Center"
                         TextWrapping="Wrap" />
                 </StackPanel>
@@ -106,6 +109,7 @@
                     <TextBlock
                         Text="{x:Bind ViewModel.Preview.Name, Mode=OneWay}"
                         Style="{StaticResource CompactBodyTextStyle}"
+                        FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}"
                         FontWeight="SemiBold"
                         HorizontalAlignment="Center" />
                 </StackPanel>
@@ -122,20 +126,21 @@
                     <TextBlock
                         Text="{x:Bind ViewModel.Preview.Name, Mode=OneWay}"
                         Style="{StaticResource CompactBodyTextStyle}"
+                        FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}"
                         FontWeight="SemiBold" />
-                    <TextBlock Style="{StaticResource CompactCaptionTextStyle}">
+                    <TextBlock Style="{StaticResource CompactCaptionTextStyle}" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}">
                         <Run Text="類型：" />
                         <Run Text="{x:Bind ViewModel.Preview.TypeDescription, Mode=OneWay}" />
                     </TextBlock>
-                    <TextBlock Style="{StaticResource CompactCaptionTextStyle}">
+                    <TextBlock Style="{StaticResource CompactCaptionTextStyle}" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}">
                         <Run Text="大小：" />
                         <Run Text="{x:Bind ViewModel.Preview.SizeDisplay, Mode=OneWay}" />
                     </TextBlock>
-                    <TextBlock Style="{StaticResource CompactCaptionTextStyle}">
+                    <TextBlock Style="{StaticResource CompactCaptionTextStyle}" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}">
                         <Run Text="修改日期：" />
                         <Run Text="{x:Bind ViewModel.Preview.DateModifiedDisplay, Mode=OneWay}" />
                     </TextBlock>
-                    <TextBlock Style="{StaticResource CompactCaptionTextStyle}">
+                    <TextBlock Style="{StaticResource CompactCaptionTextStyle}" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}">
                         <Run Text="建立日期：" />
                         <Run Text="{x:Bind ViewModel.Preview.DateCreatedDisplay, Mode=OneWay}" />
                     </TextBlock>

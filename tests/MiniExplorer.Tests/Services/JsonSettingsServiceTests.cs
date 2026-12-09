@@ -25,6 +25,7 @@ public sealed class JsonSettingsServiceTests : IDisposable
         {
             DisplayMode = AppDisplayMode.Dark,
             ThemePreset = AppThemePreset.EyeCareYellow,
+            DisplayFontSize = 16,
             IsDualPaneEnabled = true,
             IsPreviewPaneVisible = true,
             ShowHiddenFiles = true,
@@ -42,6 +43,11 @@ public sealed class JsonSettingsServiceTests : IDisposable
             DirectorySortPreferences = new Dictionary<string, DirectorySortPreference>
             {
                 [@"C:\Work"] = new() { Column = FileSortColumn.DateModified, Direction = FileSortDirection.Descending }
+            },
+            SystemContextMenu = new SystemContextMenuSettings
+            {
+                FolderMenuItems = ["VSCode", "7-Zip"],
+                FileMenuItems = ["7-Zip", "Notepad++"]
             }
         };
 
@@ -50,6 +56,7 @@ public sealed class JsonSettingsServiceTests : IDisposable
 
         Assert.Equal(AppDisplayMode.Dark, loaded.DisplayMode);
         Assert.Equal(AppThemePreset.EyeCareYellow, loaded.ThemePreset);
+        Assert.Equal(16, loaded.DisplayFontSize);
         Assert.True(loaded.IsDualPaneEnabled);
         Assert.True(loaded.IsPreviewPaneVisible);
         Assert.True(loaded.ShowHiddenFiles);
@@ -65,6 +72,8 @@ public sealed class JsonSettingsServiceTests : IDisposable
         Assert.True(loaded.DirectorySortPreferences.TryGetValue(@"C:\Work", out var workSort));
         Assert.Equal(FileSortColumn.DateModified, workSort.Column);
         Assert.Equal(FileSortDirection.Descending, workSort.Direction);
+        Assert.Equal(["VSCode", "7-Zip"], loaded.SystemContextMenu.FolderMenuItems);
+        Assert.Equal(["7-Zip", "Notepad++"], loaded.SystemContextMenu.FileMenuItems);
 
         // Verify synchronous Save (used during window close) and new theme presets round-trip cleanly
         original.SidebarWidth = 210;

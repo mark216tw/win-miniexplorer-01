@@ -29,11 +29,14 @@ public sealed class ExplorerPaneViewModelTests : IDisposable
         var tabB = await pane.OpenNewTabAsync(_dirB, isLocked: false);
 
         Assert.Equal(2, pane.Tabs.Count);
+        Assert.False(tabA.IsSelected);
+        Assert.True(tabB.IsSelected);
         Assert.False(pane.CloseTab(tabA));
         Assert.Equal(2, pane.Tabs.Count);
 
         Assert.True(pane.CloseTab(tabB));
         Assert.Single(pane.Tabs);
+        Assert.True(tabA.IsSelected);
         Assert.True(pane.CanReopenClosedTab);
 
         await pane.ReopenClosedTabAsync();

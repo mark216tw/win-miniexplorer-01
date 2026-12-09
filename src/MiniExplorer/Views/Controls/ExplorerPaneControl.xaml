@@ -41,22 +41,37 @@
                             ToolTipService.ToolTip="{x:Bind CurrentPath, Mode=OneWay}"
                             Tag="{x:Bind}">
                             <TabViewItem.Header>
-                                <StackPanel
-                                    Orientation="Horizontal"
-                                    Spacing="4"
-                                    VerticalAlignment="Center"
+                                <Grid
+                                    RowSpacing="2"
                                     ToolTipService.ToolTip="{x:Bind CurrentPath, Mode=OneWay}">
-                                    <FontIcon
-                                        Glyph="&#xE72E;"
-                                        FontSize="11"
-                                        Foreground="{ThemeResource AppAccentBrush}"
-                                        Visibility="{x:Bind IsLocked, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                    <TextBlock
-                                        Text="{x:Bind Title, Mode=OneWay}"
-                                        FontSize="12"
-                                        MaxWidth="160"
-                                        TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="3" />
+                                    </Grid.RowDefinitions>
+                                    <StackPanel
+                                        Grid.Row="0"
+                                        Orientation="Horizontal"
+                                        Spacing="4"
+                                        VerticalAlignment="Center">
+                                        <FontIcon
+                                            Glyph="&#xE72E;"
+                                            FontSize="11"
+                                            Foreground="{ThemeResource AppAccentBrush}"
+                                            Visibility="{x:Bind IsLocked, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        <TextBlock
+                                            Text="{x:Bind Title, Mode=OneWay}"
+                                            FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
+                                            FontWeight="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToFontWeightConverter}}"
+                                            MaxWidth="160"
+                                            TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <Border
+                                        Grid.Row="1"
+                                        Height="3"
+                                        CornerRadius="1.5"
+                                        Background="{ThemeResource AppAccentBrush}"
+                                        Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                </Grid>
                             </TabViewItem.Header>
                             <TabViewItem.ContextFlyout>
                                 <MenuFlyout>
@@ -133,7 +148,7 @@
                         BorderThickness="1"
                         CornerRadius="4"
                         Padding="6,0"
-                        Height="28"
+                        Height="{Binding InputHeight, Source={StaticResource SharedTypography}}"
                         PointerPressed="OnBreadcrumbContainerPointerPressed">
                         <BreadcrumbBar
                             x:Name="PathBreadcrumbBar"
@@ -144,7 +159,7 @@
                                 <DataTemplate x:DataType="models:BreadcrumbSegment">
                                     <TextBlock
                                         Text="{x:Bind Name}"
-                                        FontSize="12"
+                                        FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
                                         Foreground="{ThemeResource AppTextPrimaryBrush}" />
                                 </DataTemplate>
                             </BreadcrumbBar.ItemTemplate>
@@ -154,10 +169,10 @@
                     <TextBox
                         x:Name="PathEditBox"
                         Visibility="Collapsed"
-                        Height="28"
-                        MinHeight="28"
+                        Height="{Binding InputHeight, Source={StaticResource SharedTypography}}"
+                        MinHeight="{Binding InputHeight, Source={StaticResource SharedTypography}}"
                         Padding="6,3"
-                        FontSize="12"
+                        FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
                         AutomationProperties.Name="路徑列"
                         KeyDown="OnPathEditBoxKeyDown"
                         LostFocus="OnPathEditBoxLostFocus" />
@@ -168,10 +183,10 @@
                     x:Name="FilterBox"
                     x:Uid="FilterBox"
                     Grid.Column="2"
-                    Height="28"
-                    MinHeight="28"
+                    Height="{Binding InputHeight, Source={StaticResource SharedTypography}}"
+                    MinHeight="{Binding InputHeight, Source={StaticResource SharedTypography}}"
                     Padding="6,3"
-                    FontSize="12"
+                    FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
                     PlaceholderText="篩選檔名 (Ctrl+F)"
                     AutomationProperties.Name="篩選檔名"
                     Text="{x:Bind Pane.SelectedTab.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
@@ -195,18 +210,10 @@
                             Margin="0,0,6,0"
                             Click="OnSortNameClick">
                             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                <TextBlock x:Name="NameColumnText" x:Uid="Column_Name" Text="名稱" />
+                                <TextBlock x:Name="NameColumnText" x:Uid="Column_Name" Text="名稱" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
                                 <FontIcon x:Name="NameSortIcon" Glyph="&#xE70E;" FontSize="10" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Border
-                            x:Name="NameSortIndicatorBar"
-                            Height="2"
-                            Margin="4,0,10,0"
-                            VerticalAlignment="Bottom"
-                            CornerRadius="1"
-                            Background="{ThemeResource AppAccentBrush}"
-                            Visibility="Collapsed" />
                         <controls:ResizeGrip
                             HorizontalAlignment="Right"
                             AutomationProperties.Name="調整名稱欄寬"
@@ -225,18 +232,10 @@
                             Margin="0,0,6,0"
                             Click="OnSortDateClick">
                             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                <TextBlock x:Name="DateColumnText" x:Uid="Column_DateModified" Text="修改日期" />
+                                <TextBlock x:Name="DateColumnText" x:Uid="Column_DateModified" Text="修改日期" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
                                 <FontIcon x:Name="DateSortIcon" Glyph="&#xE8CB;" FontSize="10" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Border
-                            x:Name="DateSortIndicatorBar"
-                            Height="2"
-                            Margin="4,0,10,0"
-                            VerticalAlignment="Bottom"
-                            CornerRadius="1"
-                            Background="{ThemeResource AppAccentBrush}"
-                            Visibility="Collapsed" />
                         <controls:ResizeGrip
                             HorizontalAlignment="Right"
                             AutomationProperties.Name="調整修改日期欄寬"
@@ -255,18 +254,10 @@
                             Margin="0,0,6,0"
                             Click="OnSortTypeClick">
                             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                <TextBlock x:Name="TypeColumnText" x:Uid="Column_Type" Text="類型" />
+                                <TextBlock x:Name="TypeColumnText" x:Uid="Column_Type" Text="類型" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
                                 <FontIcon x:Name="TypeSortIcon" Glyph="&#xE8CB;" FontSize="10" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Border
-                            x:Name="TypeSortIndicatorBar"
-                            Height="2"
-                            Margin="4,0,10,0"
-                            VerticalAlignment="Bottom"
-                            CornerRadius="1"
-                            Background="{ThemeResource AppAccentBrush}"
-                            Visibility="Collapsed" />
                         <controls:ResizeGrip
                             HorizontalAlignment="Right"
                             AutomationProperties.Name="調整類型欄寬"
@@ -286,18 +277,10 @@
                             Margin="0,0,6,0"
                             Click="OnSortSizeClick">
                             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                <TextBlock x:Name="SizeColumnText" x:Uid="Column_Size" Text="大小" />
+                                <TextBlock x:Name="SizeColumnText" x:Uid="Column_Size" Text="大小" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
                                 <FontIcon x:Name="SizeSortIcon" Glyph="&#xE8CB;" FontSize="10" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Border
-                            x:Name="SizeSortIndicatorBar"
-                            Height="2"
-                            Margin="4,0,10,0"
-                            VerticalAlignment="Bottom"
-                            CornerRadius="1"
-                            Background="{ThemeResource AppAccentBrush}"
-                            Visibility="Collapsed" />
                         <controls:ResizeGrip
                             HorizontalAlignment="Right"
                             AutomationProperties.Name="調整大小欄寬"
@@ -322,7 +305,6 @@
                     SelectionMode="Extended"
                     IsItemClickEnabled="False"
                     CanDragItems="True"
-                    ItemsSource="{x:Bind Pane.SelectedTab.Items, Mode=OneWay}"
                     ItemContainerStyle="{StaticResource CompactListViewItemStyle}"
                     SelectionChanged="OnFileSelectionChanged"
                     Tapped="OnFileListTapped"
@@ -333,49 +315,59 @@
                         <DataTemplate x:DataType="models:FileSystemItem">
                             <StackPanel
                                 Orientation="Horizontal"
-                                Height="28"
+                                Height="{Binding RowHeight, Source={StaticResource SharedTypography}}"
                                 Padding="4,0"
                                 Opacity="{x:Bind ItemOpacity, Mode=OneWay}">
                                 <Grid
                                     Width="{Binding NameWidth, Source={StaticResource SharedColumnLayout}}"
                                     Padding="0,0,8,0">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="22" />
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <Grid Grid.Column="0" Width="16" Height="16" HorizontalAlignment="Left">
+                                    <Grid
+                                        Grid.Column="0"
+                                        Width="{Binding ListIconSize, Source={StaticResource SharedTypography}}"
+                                        Height="{Binding ListIconSize, Source={StaticResource SharedTypography}}"
+                                        Margin="0,0,6,0"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Center">
                                         <FontIcon
                                             Glyph="{x:Bind Glyph}"
-                                            FontSize="14"
+                                            FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}"
                                             Foreground="{ThemeResource AppAccentBrush}"
                                             Visibility="{x:Bind Icon, Mode=OneWay, Converter={StaticResource InverseNullToVisibilityConverter}}" />
                                         <Image
                                             Source="{x:Bind Icon, Mode=OneWay}"
-                                            Width="16"
-                                            Height="16"
+                                            Width="{Binding ListIconSize, Source={StaticResource SharedTypography}}"
+                                            Height="{Binding ListIconSize, Source={StaticResource SharedTypography}}"
                                             Visibility="{x:Bind Icon, Mode=OneWay, Converter={StaticResource NullToVisibilityConverter}}" />
                                     </Grid>
                                     <TextBlock
                                         Grid.Column="1"
                                         Text="{x:Bind Name}"
-                                        Style="{StaticResource CompactBodyTextStyle}" />
+                                        Style="{StaticResource CompactBodyTextStyle}"
+                                        FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}" />
                                 </Grid>
 
                                 <TextBlock
                                     Width="{Binding DateModifiedWidth, Source={StaticResource SharedColumnLayout}}"
                                     Padding="0,0,8,0"
                                     Text="{x:Bind DateModifiedDisplay, Mode=OneWay}"
-                                    Style="{StaticResource CompactCaptionTextStyle}" />
+                                    Style="{StaticResource CompactCaptionTextStyle}"
+                                    FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
                                 <TextBlock
                                     Width="{Binding TypeWidth, Source={StaticResource SharedColumnLayout}}"
                                     Padding="0,0,8,0"
                                     Text="{x:Bind TypeDisplayName}"
-                                    Style="{StaticResource CompactCaptionTextStyle}" />
+                                    Style="{StaticResource CompactCaptionTextStyle}"
+                                    FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
                                 <TextBlock
                                     Width="{Binding SizeWidth, Source={StaticResource SharedColumnLayout}}"
                                     Padding="0,0,8,0"
                                     Text="{x:Bind SizeDisplay, Mode=OneWay}"
                                     Style="{StaticResource CompactCaptionTextStyle}"
+                                    FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
                                     TextAlignment="Right" />
                             </StackPanel>
                         </DataTemplate>
@@ -389,7 +381,7 @@
                     Padding="4"
                     SelectionMode="Extended"
                     CanDragItems="True"
-                    ItemsSource="{x:Bind Pane.SelectedTab.Items, Mode=OneWay}"
+                    ItemContainerStyle="{StaticResource CompactGridViewItemStyle}"
                     SelectionChanged="OnFileSelectionChanged"
                     Tapped="OnFileListTapped"
                     DoubleTapped="OnFileDoubleTapped"
@@ -398,8 +390,8 @@
                     <GridView.ItemTemplate>
                         <DataTemplate x:DataType="models:FileSystemItem">
                             <StackPanel
-                                Width="88"
-                                Height="88"
+                                Width="{Binding ThumbnailTileWidth, Source={StaticResource SharedTypography}}"
+                                Height="{Binding ThumbnailTileHeight, Source={StaticResource SharedTypography}}"
                                 Padding="4"
                                 Spacing="4"
                                 HorizontalAlignment="Center"
@@ -419,7 +411,7 @@
                                 </Grid>
                                 <TextBlock
                                     Text="{x:Bind Name}"
-                                    FontSize="11"
+                                    FontSize="{Binding ThumbnailFontSize, Source={StaticResource SharedTypography}}"
                                     MaxLines="2"
                                     TextAlignment="Center"
                                     TextWrapping="WrapWholeWords"
@@ -445,6 +437,7 @@
                     Text="這個資料夾是空的"
                     IsHitTestVisible="False"
                     Style="{StaticResource CompactCaptionTextStyle}"
+                    FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
                     Visibility="{x:Bind Pane.SelectedTab.IsEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />

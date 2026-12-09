@@ -54,9 +54,19 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
 
     public event EventHandler<ExplorerTabViewModel?>? SelectedTabChanged;
 
-    partial void OnSelectedTabChanged(ExplorerTabViewModel? value)
+    partial void OnSelectedTabChanged(ExplorerTabViewModel? oldValue, ExplorerTabViewModel? newValue)
     {
-        SelectedTabChanged?.Invoke(this, value);
+        if (oldValue is not null)
+        {
+            oldValue.IsSelected = false;
+        }
+
+        if (newValue is not null)
+        {
+            newValue.IsSelected = true;
+        }
+
+        SelectedTabChanged?.Invoke(this, newValue);
     }
 
     partial void OnShowHiddenFilesChanged(bool value)

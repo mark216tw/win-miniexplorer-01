@@ -1,4 +1,5 @@
 using System.Reflection;
+using Com.MiniExplorer.Helpers;
 using Com.MiniExplorer.Models;
 using Com.MiniExplorer.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -8,11 +9,15 @@ namespace Com.MiniExplorer.ViewModels;
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly IThemeService _themeService;
+    private readonly DisplayTypographyViewModel _typography;
+    private List<string> _folderSystemMenuItems = [];
+    private List<string> _fileSystemMenuItems = [];
     private bool _isLoadingSettings;
 
-    public SettingsViewModel(IThemeService themeService)
+    public SettingsViewModel(IThemeService themeService, DisplayTypographyViewModel typography)
     {
         _themeService = themeService;
+        _typography = typography;
 
         var assembly = Assembly.GetExecutingAssembly();
         var version = assembly.GetName().Version;
@@ -32,6 +37,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial AppThemePreset ThemePreset { get; set; } = AppThemePreset.ClassicBlue;
 
     [ObservableProperty]
+    public partial double DisplayFontSize { get; set; } = DisplayTypographyViewModel.DefaultFontSize;
+
+    [ObservableProperty]
     public partial bool ShowHiddenFiles { get; set; }
 
     [ObservableProperty]
@@ -40,6 +48,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string AppVersion { get; }
 
     public string FileVersion { get; }
+
+    public IReadOnlyList<string> FolderSystemMenuItems => _folderSystemMenuItems;
+
+    public IReadOnlyList<string> FileSystemMenuItems => _fileSystemMenuItems;
 
     public event EventHandler? SettingsChanged;
 
@@ -65,6 +77,22 @@ public sealed partial class SettingsViewModel : ObservableObject
         SettingsChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    partial void OnDisplayFontSizeChanged(double value)
+    {
+        var normalized = DisplayTypographyViewModel.Normalize(value);
+        if (Math.Abs(normalized - value) > 0.001)
+        {
+            DisplayFontSize = normalized;
+            return;
+        }
+
+        _typography.ApplyFontSize(normalized);
+        if (!_isLoadingSettings)
+        {
+            SettingsChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     partial void OnShowHiddenFilesChanged(bool value)
     {
         if (!_isLoadingSettings)
@@ -81,6 +109,25 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    public void UpdateSystemContextMenuItems(IEnumerable<string> folderItems, IEnumerable<string> fileItems)
+    {
+        _folderSystemMenuItems = ShellContextMenuMatcher.NormalizeRules(folderItems);
+        _fileSystemMenuItems = ShellContextMenuMatcher.NormalizeRules(fileItems);
+        OnPropertyChanged(nameof(FolderSystemMenuItems));
+        OnPropertyChanged(nameof(FileSystemMenuItems));
+
+        if (!_isLoadingSettings)
+        {
+            SettingsChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public SystemContextMenuSettings ExportSystemContextMenuSettings() => new()
+    {
+        FolderMenuItems = [.. _folderSystemMenuItems],
+        FileMenuItems = [.. _fileSystemMenuItems]
+    };
+
     public void LoadFrom(AppSettings settings)
     {
         _isLoadingSettings = true;
@@ -88,8 +135,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             DisplayMode = settings.DisplayMode;
             ThemePreset = settings.ThemePreset;
+            DisplayFontSize = DisplayTypographyViewModel.Normalize(settings.DisplayFontSize);
+            _typography.ApplyFontSize(DisplayFontSize);
             ShowHiddenFiles = settings.ShowHiddenFiles;
             DefaultViewMode = settings.DefaultViewMode;
+            _folderSystemMenuItems = ShellContextMenuMatcher.NormalizeRules(settings.SystemContextMenu?.FolderMenuItems);
+            _fileSystemMenuItems = ShellContextMenuMatcher.NormalizeRules(settings.SystemContextMenu?.FileMenuItems);
+            OnPropertyChanged(nameof(FolderSystemMenuItems));
+            OnPropertyChanged(nameof(FileSystemMenuItems));
         }
         finally
         {

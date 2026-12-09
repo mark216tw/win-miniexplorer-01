@@ -42,6 +42,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         PreviewPaneViewModel previewPane,
         SettingsViewModel settingsViewModel,
         ColumnLayoutViewModel columnLayout,
+        DisplayTypographyViewModel typography,
         ILogger<MainViewModel> logger)
     {
         _settingsService = settingsService;
@@ -57,6 +58,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         PreviewPane = previewPane;
         Settings = settingsViewModel;
         ColumnLayout = columnLayout;
+        Typography = typography;
 
         LeftPane = new ExplorerPaneViewModel("Left", _fileSystemService, _shellIconService, _logger, null, _directorySortService);
         RightPane = new ExplorerPaneViewModel("Right", _fileSystemService, _shellIconService, _logger, null, _directorySortService);
@@ -79,6 +81,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public SettingsViewModel Settings { get; }
 
     public ColumnLayoutViewModel ColumnLayout { get; }
+
+    public DisplayTypographyViewModel Typography { get; }
 
     public ExplorerPaneViewModel LeftPane { get; private set; }
 
@@ -265,6 +269,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             ActiveTab.ViewMode = next;
         }
+    }
+
+    public void StepDisplayFontSize(double delta)
+    {
+        var next = DisplayTypographyViewModel.Normalize(Settings.DisplayFontSize + delta);
+        if (Math.Abs(next - Settings.DisplayFontSize) > 0.001)
+        {
+            Settings.DisplayFontSize = next;
+        }
+
+        ShowBanner($"顯示字型大小：{(int)Settings.DisplayFontSize} pt");
+    }
+
+    public void ResetDisplayFontSize()
+    {
+        Settings.DisplayFontSize = DisplayTypographyViewModel.DefaultFontSize;
+        ShowBanner($"已重設顯示字型大小為預設（{(int)DisplayTypographyViewModel.DefaultFontSize} pt）");
     }
 
     [RelayCommand]
@@ -510,6 +531,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         _settings.DisplayMode = Settings.DisplayMode;
         _settings.ThemePreset = Settings.ThemePreset;
+        _settings.DisplayFontSize = DisplayTypographyViewModel.Normalize(Settings.DisplayFontSize);
         _settings.ShowHiddenFiles = ShowHiddenFiles;
         _settings.DefaultViewMode = Settings.DefaultViewMode;
         _settings.IsDualPaneEnabled = IsDualPaneEnabled;
@@ -519,6 +541,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settings.ColumnWidths = ColumnLayout.Export();
         _settings.Bookmarks = BookmarksBar.Bookmarks.ToList();
         _settings.DirectorySortPreferences = _directorySortService.Export();
+        _settings.SystemContextMenu = Settings.ExportSystemContextMenuSettings();
         _settings.LeftPaneTabs = LeftPane.ExportSession();
         _settings.LeftActiveTabIndex = LeftPane.SelectedTab is null ? 0 : Math.Max(0, LeftPane.Tabs.IndexOf(LeftPane.SelectedTab));
         _settings.RightPaneTabs = RightPane.ExportSession();

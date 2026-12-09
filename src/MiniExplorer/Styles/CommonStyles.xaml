@@ -81,14 +81,28 @@
     </Style>
 
     <Style x:Key="CompactListViewItemStyle" TargetType="ListViewItem">
-        <Setter Property="MinHeight" Value="{StaticResource CompactRowHeight}" />
+        <Setter Property="MinHeight" Value="24" />
         <Setter Property="Padding" Value="4,0" />
-        <Setter Property="Margin" Value="0" />
+        <Setter Property="Margin" Value="0,1" />
+        <Setter Property="CornerRadius" Value="{StaticResource CompactCornerRadius}" />
+        <Setter Property="BorderThickness" Value="0" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="0" />
+        <Setter Property="FocusVisualSecondaryThickness" Value="0" />
+    </Style>
+
+    <Style x:Key="CompactGridViewItemStyle" TargetType="GridViewItem">
+        <Setter Property="Margin" Value="2" />
+        <Setter Property="CornerRadius" Value="{StaticResource CompactCornerRadius}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="0" />
+        <Setter Property="FocusVisualSecondaryThickness" Value="0" />
     </Style>
 
     <Style x:Key="CompactTreeViewItemStyle" TargetType="TreeViewItem">
-        <Setter Property="MinHeight" Value="{StaticResource CompactRowHeight}" />
+        <Setter Property="MinHeight" Value="24" />
         <Setter Property="Padding" Value="0" />
     </Style>
 </ResourceDictionary>

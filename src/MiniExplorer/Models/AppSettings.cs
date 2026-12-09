@@ -6,6 +6,8 @@ public sealed class AppSettings
 
     public AppThemePreset ThemePreset { get; set; } = AppThemePreset.ClassicBlue;
 
+    public double DisplayFontSize { get; set; } = 13;
+
     public WindowStateSettings WindowState { get; set; } = new();
 
     public double SidebarWidth { get; set; } = 204;
@@ -34,4 +36,6 @@ public sealed class AppSettings
 
     public Dictionary<string, DirectorySortPreference> DirectorySortPreferences { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
+
+    public SystemContextMenuSettings SystemContextMenu { get; set; } = new();
 }

@@ -53,16 +53,21 @@ public sealed partial class PreviewPaneControl : UserControl
         var path = ViewModel?.Preview.ImagePath;
         if (ViewModel?.HasImage == true && !string.IsNullOrWhiteSpace(path) && File.Exists(path))
         {
-            var bitmap = new BitmapImage
+            try
             {
-                DecodePixelWidth = 480,
-                UriSource = new Uri(path)
-            };
-            PreviewImage.Source = bitmap;
+                var bitmap = new BitmapImage
+                {
+                    DecodePixelWidth = 480,
+                    UriSource = new Uri(path)
+                };
+                PreviewImage.Source = bitmap;
+                return;
+            }
+            catch
+            {
+            }
         }
-        else
-        {
-            PreviewImage.Source = null;
-        }
+
+        PreviewImage.Source = null;
     }
 }

@@ -1,4 +1,4 @@
-<ResourceDictionary
+﻿<ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ResourceDictionary.ThemeDictionaries>
@@ -12,6 +12,33 @@
             <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="#171A2E" />
             <SolidColorBrush x:Key="AppTextSecondaryBrush" Color="#525A7A" />
             <SolidColorBrush x:Key="AppHoverBrush" Color="#E2E6F6" />
+            <SolidColorBrush x:Key="AppActiveTabBackgroundBrush" Color="#D7DCF7" />
+            <SolidColorBrush x:Key="AppActiveTabBorderBrush" Color="#3730A3" />
+            <SolidColorBrush x:Key="AppListSelectedBackgroundBrush" Color="#C9D0F5" />
+            <SolidColorBrush x:Key="AppListSelectedPointerOverBrush" Color="#B6C0F0" />
+            <SolidColorBrush x:Key="AppListSelectedBorderBrush" Color="#3730A3" />
+            <SolidColorBrush x:Key="TabViewBackground" Color="#F0F2FA" />
+            <SolidColorBrush x:Key="TabViewItemHeaderBackground" Color="#00000000" />
+            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#E2E6F6" />
+            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#D7DCF7" />
+            <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#525A7A" />
+            <SolidColorBrush x:Key="TabViewItemHeaderForegroundPointerOver" Color="#171A2E" />
+            <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="#3730A3" />
+            <SolidColorBrush x:Key="TabViewItemHeaderCloseButtonForeground" Color="#525A7A" />
+            <SolidColorBrush x:Key="TabViewItemHeaderCloseButtonForegroundSelected" Color="#3730A3" />
+            <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#EFF2FA" />
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#C9D0F5" />
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#B6C0F0" />
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#B6C0F0" />
+            <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="#3730A3" />
+            <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPointerOverBrush" Color="#3730A3" />
+            <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPressedBrush" Color="#3730A3" />
+            <SolidColorBrush x:Key="GridViewItemBackgroundPointerOver" Color="#EFF2FA" />
+            <SolidColorBrush x:Key="GridViewItemBackgroundSelected" Color="#C9D0F5" />
+            <SolidColorBrush x:Key="GridViewItemBackgroundSelectedPointerOver" Color="#B6C0F0" />
+            <SolidColorBrush x:Key="GridViewItemBackgroundSelectedPressed" Color="#B6C0F0" />
+            <SolidColorBrush x:Key="GridViewItemSelectionIndicatorBrush" Color="#3730A3" />
+            <SolidColorBrush x:Key="GridViewItemSelectionIndicatorPointerOverBrush" Color="#3730A3" />
             <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="#F5F6FC" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
@@ -24,6 +51,33 @@
             <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="#EEF0FA" />
             <SolidColorBrush x:Key="AppTextSecondaryBrush" Color="#9CA3C4" />
             <SolidColorBrush x:Key="AppHoverBrush" Color="#2A2F4A" />
+            <SolidColorBrush x:Key="AppActiveTabBackgroundBrush" Color="#282E59" />
+            <SolidColorBrush x:Key="AppActiveTabBorderBrush" Color="#818CF8" />
+            <SolidColorBrush x:Key="AppListSelectedBackgroundBrush" Color="#2E3566" />
+            <SolidColorBrush x:Key="AppListSelectedPointerOverBrush" Color="#38407A" />
+            <SolidColorBrush x:Key="AppListSelectedBorderBrush" Color="#818CF8" />
+            <SolidColorBrush x:Key="TabViewBackground" Color="#141624" />
+            <SolidColorBrush x:Key="TabViewItemHeaderBackground" Color="#00000000" />
+            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#2A2F4A" />
+            <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#282E59" />
+            <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#9CA3C4" />
+            <SolidColorBrush x:Key="TabViewItemHeaderForegroundPointerOver" Color="#EEF0FA" />
+            <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="#818CF8" />
+            <SolidColorBrush x:Key="TabViewItemHeaderCloseButtonForeground" Color="#9CA3C4" />
+            <SolidColorBrush x:Key="TabViewItemHeaderCloseButtonForegroundSelected" Color="#818CF8" />
+            <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#22263D" />
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#2E3566" />
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#38407A" />
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#38407A" />
+            <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="#818CF8" />
+            <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPointerOverBrush" Color="#818CF8" />
+            <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPressedBrush" Color="#818CF8" />
+            <SolidColorBrush x:Key="GridViewItemBackgroundPointerOver" Color="#22263D" />
+            <SolidColorBrush x:Key="GridViewItemBackgroundSelected" Color="#2E3566" />
+            <SolidColorBrush x:Key="GridViewItemBackgroundSelectedPointerOver" Color="#38407A" />
+            <SolidColorBrush x:Key="GridViewItemBackgroundSelectedPressed" Color="#38407A" />
+            <SolidColorBrush x:Key="GridViewItemSelectionIndicatorBrush" Color="#818CF8" />
+            <SolidColorBrush x:Key="GridViewItemSelectionIndicatorPointerOverBrush" Color="#818CF8" />
             <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="#22253B" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
