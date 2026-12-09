@@ -1,3 +1,5 @@
+using System.Reflection;
+using Com.MiniExplorer.Helpers;
 using Com.MiniExplorer.Services;
 using Com.MiniExplorer.ViewModels;
 using Com.MiniExplorer.Views;
@@ -107,12 +109,17 @@ public partial class App : Application
                 "MiniExplorer");
             Directory.CreateDirectory(dir);
             var logPath = Path.Combine(dir, "crash.log");
-            var version = typeof(App).Assembly.GetName().Version?.ToString() ?? "unknown";
+            var asm = typeof(App).Assembly;
+            var version = asm.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version
+                ?? asm.GetName().Version?.ToString()
+                ?? "unknown";
+            var trace = DiagnosticTrace.Dump();
             var entry =
                 $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] v{version} {source}{Environment.NewLine}" +
                 $"Message: {message}{Environment.NewLine}" +
                 $"HResult: 0x{(exception?.HResult ?? 0):X8}{Environment.NewLine}" +
                 $"{exception}{Environment.NewLine}" +
+                $"RecentTrace:{Environment.NewLine}{trace}{Environment.NewLine}" +
                 $"------------------------------------------------------------{Environment.NewLine}";
             File.AppendAllText(logPath, entry);
         }

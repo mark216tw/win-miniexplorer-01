@@ -211,6 +211,8 @@ public sealed partial class ExplorerPaneControl : UserControl
         if (_observedTab is not null)
         {
             _observedTab.PropertyChanged -= OnObservedTabPropertyChanged;
+            _observedTab.ItemsResetting -= OnObservedTabItemsResetting;
+            _observedTab.ItemsResetCompleted -= OnObservedTabItemsResetCompleted;
             _observedTab.NavigationCompleted -= OnObservedTabNavigationCompleted;
         }
 
@@ -218,11 +220,26 @@ public sealed partial class ExplorerPaneControl : UserControl
         if (_observedTab is not null)
         {
             _observedTab.PropertyChanged += OnObservedTabPropertyChanged;
+            _observedTab.ItemsResetting += OnObservedTabItemsResetting;
+            _observedTab.ItemsResetCompleted += OnObservedTabItemsResetCompleted;
             _observedTab.NavigationCompleted += OnObservedTabNavigationCompleted;
         }
 
         UpdateViewModeVisibility();
         UpdateSortIndicators();
+    }
+
+    private void OnObservedTabItemsResetting(object? sender, EventArgs e)
+    {
+        DiagnosticTrace.Record("Pane detach ItemsSource before reset");
+        DetailsListView.ItemsSource = null;
+        ThumbnailsGridView.ItemsSource = null;
+    }
+
+    private void OnObservedTabItemsResetCompleted(object? sender, EventArgs e)
+    {
+        DiagnosticTrace.Record("Pane reattach ItemsSource after reset");
+        UpdateViewModeVisibility();
     }
 
     private void OnObservedTabPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -239,6 +256,7 @@ public sealed partial class ExplorerPaneControl : UserControl
 
     private void OnObservedTabNavigationCompleted(object? sender, EventArgs e)
     {
+        UpdateViewModeVisibility();
         SelectionOrNavigationChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -651,6 +669,7 @@ public sealed partial class ExplorerPaneControl : UserControl
 
         if (item is not null)
         {
+            DiagnosticTrace.Record($"DoubleTap item={item.Name} isDir={item.IsDirectory}");
             e.Handled = true;
             // Defer navigation until after ListView/GridView finishes processing the DoubleTapped gesture.
             var targetItem = item;
@@ -1251,7 +1270,13 @@ public sealed partial class ExplorerPaneControl : UserControl
             Icon = new FontIcon { Glyph = ResolveShellMenuIconGlyph(item, isSubMenu: false) }
         };
         var commandId = item.CommandId;
-        menuItem.Click += (_, _) => session.InvokeCommand(commandId, ownerHwnd);
+        var label = item.DisplayName;
+        menuItem.Click += (_, _) =>
+        {
+            DiagnosticTrace.Record($"ShellMenuClick cmd={commandId} text={label}");
+            session.InvokeCommand(commandId, ownerHwnd);
+            DiagnosticTrace.Record($"ShellMenuClickDone cmd={commandId}");
+        };
         return menuItem;
     }
 

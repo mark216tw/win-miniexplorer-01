@@ -4,6 +4,24 @@
 
 ---
 
+## 2026-12-09 - v1.4.3
+
+### 目標
+針對 `crash.log` 確認的原生 WinUI 3 `XamlUnhandledException`（`0x80070057` / `E_INVALIDARG`，無 C# 堆疊），避免 `ListView`／`GridView` 在集合經由 `SyncItemsInPlace` 異動後再接收 `NotifyCollectionChangedAction.Reset` 而當機，並加入近期操作軌跡診斷紀錄。
+
+### 變更
+- `ViewModels/ExplorerTabViewModel.cs` 與 `Views/Controls/ExplorerPaneControl.xaml.cs`：新增 `ItemsResetting`／`ItemsResetCompleted` 事件，於執行 `Items.ReplaceAll`（切換目錄、排序、篩選）前先將 `DetailsListView.ItemsSource` 與 `ThumbnailsGridView.ItemsSource` 解除繫結（設為 `null`），待集合替換完成後再重新繫結，完全避開 WinUI 3 `ModernCollectionBasePanel` 處理 `Insert` 後緊接 `Reset` 時的原生 `E_INVALIDARG` 當機。
+- `Helpers/DiagnosticTrace.cs` 與 `App.xaml.cs`：新增輕量級記憶體內環形軌跡記錄器（保留最近 40 筆導覽／右鍵命令／清單異動事件），於未處理例外寫入 `%AppData%\MiniExplorer\crash.log` 時一併附帶版本號（`AssemblyFileVersion`）與近期軌跡。
+- 版本與文件：更新 `Directory.Build.props`（`1.4.3`）、`CHANGELOG.md` 與 `RELEASE_NOTES.md`。
+
+### 問題與解法
+- 由 `%AppData%\MiniExplorer\crash.log` 確認 v1.4.2 仍出現純原生 XAML `System.ArgumentException`（`0x80070057`，無 C# 堆疊），代表非 C# 邏輯拋出而是 WinUI 3 清單面板在處理 `Reset` 時發生內部狀態衝突 → 改為在 `ReplaceAll` 前後先解除再重掛 `ItemsSource`，讓清單面板乾淨重建。
+
+### 待辦／已知限制
+- 僅支援 Windows 11 x64（不支援 ARM64）。
+
+---
+
 ## 2026-12-09 - v1.4.2
 
 ### 目標

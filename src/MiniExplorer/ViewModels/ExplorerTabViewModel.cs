@@ -105,6 +105,8 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial long SelectedBytes { get; set; }
 
+    public event EventHandler? ItemsResetting;
+    public event EventHandler? ItemsResetCompleted;
     public event EventHandler? NavigationCompleted;
 
     partial void OnSortDirectionChanged(FileSortDirection value)
@@ -283,6 +285,7 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
         HasError = false;
         ErrorMessage = string.Empty;
 
+        DiagnosticTrace.Record($"LoadDir start isSame={isSameDirectory} silent={isSilentRefresh} path={path}");
         try
         {
             var showHidden = ShowHiddenFiles;
@@ -400,11 +403,16 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
         if (preserveExistingItems)
         {
             changed = SyncItemsInPlace(result);
+            DiagnosticTrace.Record($"SyncItemsInPlace count={Items.Count} changed={changed}");
         }
         else
         {
+            DiagnosticTrace.Record($"ItemsResetting oldCount={Items.Count} newCount={result.Count}");
+            ItemsResetting?.Invoke(this, EventArgs.Empty);
             Items.ReplaceAll(result);
             changed = true;
+            DiagnosticTrace.Record($"ItemsReplaced count={Items.Count}");
+            ItemsResetCompleted?.Invoke(this, EventArgs.Empty);
         }
 
         IsEmpty = !HasError && Items.Count == 0;
