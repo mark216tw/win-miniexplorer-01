@@ -39,7 +39,8 @@
                         <TabViewItem
                             IsClosable="{x:Bind IsLocked, Mode=OneWay, Converter={StaticResource InverseBoolConverter}}"
                             ToolTipService.ToolTip="{x:Bind CurrentPath, Mode=OneWay}"
-                            Tag="{x:Bind}">
+                            Tag="{x:Bind}"
+                            DoubleTapped="OnTabItemDoubleTapped">
                             <TabViewItem.Header>
                                 <Grid
                                     RowSpacing="2"
@@ -157,10 +158,12 @@
                             ItemClicked="OnBreadcrumbItemClicked">
                             <BreadcrumbBar.ItemTemplate>
                                 <DataTemplate x:DataType="models:BreadcrumbSegment">
-                                    <TextBlock
-                                        Text="{x:Bind Name}"
-                                        FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
-                                        Foreground="{ThemeResource AppTextPrimaryBrush}" />
+                                    <controls:HandCursorGrid Padding="2,1" CornerRadius="3">
+                                        <TextBlock
+                                            Text="{x:Bind Name}"
+                                            FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
+                                            Foreground="{ThemeResource AppTextPrimaryBrush}" />
+                                    </controls:HandCursorGrid>
                                 </DataTemplate>
                             </BreadcrumbBar.ItemTemplate>
                         </BreadcrumbBar>
@@ -199,97 +202,122 @@
                 Padding="8,2"
                 Background="{ThemeResource AppCardBackgroundBrush}"
                 BorderBrush="{ThemeResource AppBorderBrush}"
-                BorderThickness="0,0,0,1">
-                <StackPanel Orientation="Horizontal">
-                    <!-- Name Column Header -->
-                    <Grid Width="{x:Bind ColumnLayout.NameWidth, Mode=OneWay}">
-                        <Button
-                            x:Name="NameSortButton"
-                            AutomationProperties.Name="依名稱排序"
-                            Style="{StaticResource CompactColumnHeaderButtonStyle}"
-                            Margin="0,0,6,0"
-                            Click="OnSortNameClick">
-                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                <TextBlock x:Name="NameColumnText" x:Uid="Column_Name" Text="名稱" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
-                                <FontIcon x:Name="NameSortIcon" Glyph="&#xE70E;" FontSize="10" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <controls:ResizeGrip
-                            HorizontalAlignment="Right"
-                            AutomationProperties.Name="調整名稱欄寬"
-                            ToolTipService.ToolTip="拖曳以調整名稱欄寬"
-                            DragStarted="OnNameColumnResizeStarted"
-                            DragDelta="OnNameColumnResizeDelta"
-                            DragCompleted="OnColumnResizeCompleted" />
-                    </Grid>
+                BorderThickness="0,0,0,1"
+                RightTapped="OnDetailsHeaderRightTapped">
+                <Grid>
+                    <StackPanel x:Name="HeaderColumnsPanel" Orientation="Horizontal">
+                        <!-- Name Column Header -->
+                        <Grid x:Name="NameHeaderColumn" Tag="Name" Width="{x:Bind ColumnLayout.NameWidth, Mode=OneWay}">
+                            <Button
+                                x:Name="NameSortButton"
+                                AutomationProperties.Name="依名稱排序"
+                                Style="{StaticResource CompactColumnHeaderButtonStyle}"
+                                Margin="0,0,6,0"
+                                Click="OnSortNameClick">
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock x:Name="NameColumnText" x:Uid="Column_Name" Text="名稱" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
+                                    <FontIcon x:Name="NameSortIcon" Glyph="&#xE70E;" FontSize="10" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <controls:ResizeGrip
+                                HorizontalAlignment="Right"
+                                AutomationProperties.Name="調整名稱欄寬"
+                                ToolTipService.ToolTip="拖曳以調整名稱欄寬"
+                                DragStarted="OnNameColumnResizeStarted"
+                                DragDelta="OnNameColumnResizeDelta"
+                                DragCompleted="OnColumnResizeCompleted" />
+                        </Grid>
 
-                    <!-- Date Modified Column Header -->
-                    <Grid Width="{x:Bind ColumnLayout.DateModifiedWidth, Mode=OneWay}">
-                        <Button
-                            x:Name="DateSortButton"
-                            AutomationProperties.Name="依修改日期排序"
-                            Style="{StaticResource CompactColumnHeaderButtonStyle}"
-                            Margin="0,0,6,0"
-                            Click="OnSortDateClick">
-                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                <TextBlock x:Name="DateColumnText" x:Uid="Column_DateModified" Text="修改日期" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
-                                <FontIcon x:Name="DateSortIcon" Glyph="&#xE8CB;" FontSize="10" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <controls:ResizeGrip
-                            HorizontalAlignment="Right"
-                            AutomationProperties.Name="調整修改日期欄寬"
-                            ToolTipService.ToolTip="拖曳以調整修改日期欄寬"
-                            DragStarted="OnDateColumnResizeStarted"
-                            DragDelta="OnDateColumnResizeDelta"
-                            DragCompleted="OnColumnResizeCompleted" />
-                    </Grid>
+                        <!-- Date Modified Column Header -->
+                        <Grid
+                            x:Name="DateHeaderColumn"
+                            Tag="DateModified"
+                            Width="{x:Bind ColumnLayout.DateModifiedWidth, Mode=OneWay}"
+                            Visibility="{Binding IsDateModifiedVisible, Source={StaticResource SharedColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <Button
+                                x:Name="DateSortButton"
+                                AutomationProperties.Name="依修改日期排序"
+                                Style="{StaticResource CompactColumnHeaderButtonStyle}"
+                                Margin="0,0,6,0"
+                                Click="OnSortDateClick">
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock x:Name="DateColumnText" x:Uid="Column_DateModified" Text="修改日期" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
+                                    <FontIcon x:Name="DateSortIcon" Glyph="&#xE8CB;" FontSize="10" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <controls:ResizeGrip
+                                HorizontalAlignment="Right"
+                                AutomationProperties.Name="調整修改日期欄寬"
+                                ToolTipService.ToolTip="拖曳以調整修改日期欄寬"
+                                DragStarted="OnDateColumnResizeStarted"
+                                DragDelta="OnDateColumnResizeDelta"
+                                DragCompleted="OnColumnResizeCompleted" />
+                        </Grid>
 
-                    <!-- Type Column Header -->
-                    <Grid Width="{x:Bind ColumnLayout.TypeWidth, Mode=OneWay}">
-                        <Button
-                            x:Name="TypeSortButton"
-                            AutomationProperties.Name="依類型排序"
-                            Style="{StaticResource CompactColumnHeaderButtonStyle}"
-                            Margin="0,0,6,0"
-                            Click="OnSortTypeClick">
-                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                <TextBlock x:Name="TypeColumnText" x:Uid="Column_Type" Text="類型" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
-                                <FontIcon x:Name="TypeSortIcon" Glyph="&#xE8CB;" FontSize="10" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <controls:ResizeGrip
-                            HorizontalAlignment="Right"
-                            AutomationProperties.Name="調整類型欄寬"
-                            ToolTipService.ToolTip="拖曳以調整類型欄寬"
-                            DragStarted="OnTypeColumnResizeStarted"
-                            DragDelta="OnTypeColumnResizeDelta"
-                            DragCompleted="OnColumnResizeCompleted" />
-                    </Grid>
+                        <!-- Type Column Header -->
+                        <Grid
+                            x:Name="TypeHeaderColumn"
+                            Tag="Type"
+                            Width="{x:Bind ColumnLayout.TypeWidth, Mode=OneWay}"
+                            Visibility="{Binding IsTypeVisible, Source={StaticResource SharedColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <Button
+                                x:Name="TypeSortButton"
+                                AutomationProperties.Name="依類型排序"
+                                Style="{StaticResource CompactColumnHeaderButtonStyle}"
+                                Margin="0,0,6,0"
+                                Click="OnSortTypeClick">
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TypeColumnText" x:Uid="Column_Type" Text="類型" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
+                                    <FontIcon x:Name="TypeSortIcon" Glyph="&#xE8CB;" FontSize="10" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <controls:ResizeGrip
+                                HorizontalAlignment="Right"
+                                AutomationProperties.Name="調整類型欄寬"
+                                ToolTipService.ToolTip="拖曳以調整類型欄寬"
+                                DragStarted="OnTypeColumnResizeStarted"
+                                DragDelta="OnTypeColumnResizeDelta"
+                                DragCompleted="OnColumnResizeCompleted" />
+                        </Grid>
 
-                    <!-- Size Column Header -->
-                    <Grid Width="{x:Bind ColumnLayout.SizeWidth, Mode=OneWay}">
-                        <Button
-                            x:Name="SizeSortButton"
-                            AutomationProperties.Name="依大小排序"
-                            Style="{StaticResource CompactColumnHeaderButtonStyle}"
-                            HorizontalContentAlignment="Right"
-                            Margin="0,0,6,0"
-                            Click="OnSortSizeClick">
-                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                <TextBlock x:Name="SizeColumnText" x:Uid="Column_Size" Text="大小" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
-                                <FontIcon x:Name="SizeSortIcon" Glyph="&#xE8CB;" FontSize="10" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <controls:ResizeGrip
-                            HorizontalAlignment="Right"
-                            AutomationProperties.Name="調整大小欄寬"
-                            ToolTipService.ToolTip="拖曳以調整大小欄寬"
-                            DragStarted="OnSizeColumnResizeStarted"
-                            DragDelta="OnSizeColumnResizeDelta"
-                            DragCompleted="OnColumnResizeCompleted" />
-                    </Grid>
-                </StackPanel>
+                        <!-- Size Column Header -->
+                        <Grid
+                            x:Name="SizeHeaderColumn"
+                            Tag="Size"
+                            Width="{x:Bind ColumnLayout.SizeWidth, Mode=OneWay}"
+                            Visibility="{Binding IsSizeVisible, Source={StaticResource SharedColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <Button
+                                x:Name="SizeSortButton"
+                                AutomationProperties.Name="依大小排序"
+                                Style="{StaticResource CompactColumnHeaderButtonStyle}"
+                                HorizontalContentAlignment="Right"
+                                Margin="0,0,6,0"
+                                Click="OnSortSizeClick">
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock x:Name="SizeColumnText" x:Uid="Column_Size" Text="大小" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
+                                    <FontIcon x:Name="SizeSortIcon" Glyph="&#xE8CB;" FontSize="10" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <controls:ResizeGrip
+                                HorizontalAlignment="Right"
+                                AutomationProperties.Name="調整大小欄寬"
+                                ToolTipService.ToolTip="拖曳以調整大小欄寬"
+                                DragStarted="OnSizeColumnResizeStarted"
+                                DragDelta="OnSizeColumnResizeDelta"
+                                DragCompleted="OnColumnResizeCompleted" />
+                        </Grid>
+                    </StackPanel>
+
+                    <Border
+                        x:Name="ColumnDropIndicator"
+                        Width="2"
+                        CornerRadius="1"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Stretch"
+                        Background="{ThemeResource AppAccentBrush}"
+                        IsHitTestVisible="False"
+                        Visibility="Collapsed" />
+                </Grid>
             </Border>
 
             <!-- File List / Grid Area -->
@@ -310,7 +338,8 @@
                     Tapped="OnFileListTapped"
                     DoubleTapped="OnFileDoubleTapped"
                     RightTapped="OnFileListRightTapped"
-                    DragItemsStarting="OnFileDragItemsStarting">
+                    DragItemsStarting="OnFileDragItemsStarting"
+                    ContainerContentChanging="OnDetailsListViewContainerContentChanging">
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="models:FileSystemItem">
                             <StackPanel
@@ -319,6 +348,7 @@
                                 Padding="4,0"
                                 Opacity="{x:Bind ItemOpacity, Mode=OneWay}">
                                 <Grid
+                                    Tag="Name"
                                     Width="{Binding NameWidth, Source={StaticResource SharedColumnLayout}}"
                                     Padding="0,0,8,0">
                                     <Grid.ColumnDefinitions>
@@ -351,19 +381,25 @@
                                 </Grid>
 
                                 <TextBlock
+                                    Tag="DateModified"
                                     Width="{Binding DateModifiedWidth, Source={StaticResource SharedColumnLayout}}"
+                                    Visibility="{Binding IsDateModifiedVisible, Source={StaticResource SharedColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}"
                                     Padding="0,0,8,0"
                                     Text="{x:Bind DateModifiedDisplay, Mode=OneWay}"
                                     Style="{StaticResource CompactCaptionTextStyle}"
                                     FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
                                 <TextBlock
+                                    Tag="Type"
                                     Width="{Binding TypeWidth, Source={StaticResource SharedColumnLayout}}"
+                                    Visibility="{Binding IsTypeVisible, Source={StaticResource SharedColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}"
                                     Padding="0,0,8,0"
                                     Text="{x:Bind TypeDisplayName}"
                                     Style="{StaticResource CompactCaptionTextStyle}"
                                     FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
                                 <TextBlock
+                                    Tag="Size"
                                     Width="{Binding SizeWidth, Source={StaticResource SharedColumnLayout}}"
+                                    Visibility="{Binding IsSizeVisible, Source={StaticResource SharedColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}"
                                     Padding="0,0,8,0"
                                     Text="{x:Bind SizeDisplay, Mode=OneWay}"
                                     Style="{StaticResource CompactCaptionTextStyle}"

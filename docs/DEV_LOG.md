@@ -4,6 +4,101 @@
 
 ---
 
+## 2026-12-19 - v1.4.10
+
+### 目標
+1. 支援自訂目錄／檔案清單要顯示或隱藏的欄位（名稱固定顯示）。
+2. 將 AP 圖示改為橘色主色並簡化造型。
+
+### 變更
+- `Models/ColumnWidthsSettings.cs`：新增 `HiddenColumns`（`List<FileSortColumn>`），預設為空集合。
+- `ViewModels/ColumnLayoutViewModel.cs`：新增 `HiddenColumns`、`IsNameVisible`／`IsDateModifiedVisible`／`IsTypeVisible`／`IsSizeVisible`、`ColumnVisibilityChanged`、`NormalizeHiddenColumns`、`IsColumnVisible`、`SetColumnVisible`、`ShowAllColumns`，並於 `LoadFrom`／`Export` 持久化（忽略 `Name`）。
+- `Views/Controls/ExplorerPaneControl.xaml` 與 `ExplorerPaneControl.xaml.cs`：
+  - 欄位標題與清單列儲存格綁定 `SharedColumnLayout` 的可見性屬性。
+  - 新增欄位標題列右鍵選單（`OnDetailsHeaderRightTapped`），可切換顯示／隱藏欄位與一鍵顯示所有欄位，並自動儲存。
+  - 更新 `UpdateColumnDropIndicator`，拖曳重排欄位時跳過已隱藏欄位。
+- `Views/MainWindow.xaml.cs`：偏好設定對話框新增「清單顯示欄位」勾選區（名稱固定勾選且停用），關閉時若有變更自動存檔。
+- `Strings/zh-Hant/Resources.resw`：新增 `Settings_Columns.Text`。
+- `Assets/AppIcon.png` 與 `Assets/AppIcon.ico`：重繪為簡化版暖橘色資料夾圖示（無縫圓角頁籤、單一白色圓角條），保留完整多尺寸（16～256 px）。
+- `tests/MiniExplorer.Tests/ViewModels/ColumnLayoutViewModelTests.cs`：新增欄位顯示／隱藏、`Name` 鎖定、`LoadFrom`／`Export` 與 `ShowAllColumns` 測試。
+- 版本更新至 `1.4.10`。
+
+### 問題與解法
+- 初版圖示左側頁籤與本體交界有細微缺口 → 補齊左側垂直填色並重新以 1024 px 4x 超採樣輸出多尺寸圖示。
+
+### 待辦／已知限制
+- 僅支援 Windows 11 x64（不支援 ARM64）。
+
+---
+
+## 2026-12-19 - v1.4.9
+
+### 目標
+修復拖曳欄位標題時，欄位沒有變動的問題。
+
+### 變更
+- `Views/Controls/ExplorerPaneControl.xaml.cs`：
+  - 在 `OnHeaderPointerCaptureLost` 過濾非 `HeaderColumnsPanel` 的 `OriginalSource`，避免子 `Button` 釋放指標擷取時冒泡取消拖曳。
+  - 進入拖曳門檻時先釋放 `_pendingDragSourceButton` 的指標擷取，再由 `HeaderColumnsPanel` 擷取指標並追蹤 `_hasHeaderPointerCapture`。
+- 版本更新至 `1.4.9`。
+
+### 問題與解法
+- 原因：在 `HeaderColumnsPanel` 以 `handledEventsToo: true` 監聽 `PointerCaptureLost`，進入拖曳門檻呼叫 `HeaderColumnsPanel.CapturePointer` 接手子 `Button` 的擷取時，子 `Button` 的 `PointerCaptureLost` 立即冒泡上來，觸發 `EndColumnDrag` 當場取消拖曳。
+
+### 待辦／已知限制
+- 僅支援 Windows 11 x64（不支援 ARM64）。
+
+---
+
+## 2026-12-19 - v1.4.8
+
+### 目標
+支援拖曳詳細資料檢視的欄位標題來調整欄位順序，並同步所有窗格與持久化儲存至設定檔。
+
+### 變更
+- `Models/ColumnWidthsSettings.cs`：新增 `ColumnOrder`（`List<FileSortColumn>`），預設為 `Name`、`DateModified`、`Type`、`Size`。
+- `ViewModels/ColumnLayoutViewModel.cs`：新增 `ColumnOrder`、`ColumnOrderChanged` 事件、`NormalizeColumnOrder`、`GetColumnWidth`、`MoveColumn`，並於 `LoadFrom`／`Export` 載入與匯出欄位順序。
+- `Views/Controls/ExplorerPaneControl.xaml` 與 `ExplorerPaneControl.xaml.cs`：
+  - 為欄位標題與清單列儲存格加上 `Tag`，並新增 `ColumnDropIndicator` 拖曳插入指示線。
+  - 以指標事件（6 DIP 拖曳門檻）實作欄位標題拖曳排序，避開 `ResizeGrip` 並於拖曳完成時抑制單擊排序。
+  - 透過 `ContainerContentChanging` 與 `ColumnOrderChanged` 同步所有已實現列與標題順序。
+  - 欄位順序異動時觸發 `ColumnWidthsChanged` 沿用既有自動存檔流程。
+- `tests/MiniExplorer.Tests/ViewModels/ColumnLayoutViewModelTests.cs` 與 `Services/JsonSettingsServiceTests.cs`：新增欄位移動、正規化與 JSON 來回序列化測試。
+- 版本更新至 `1.4.8`。
+
+### 問題與解法
+- WinUI 3 `Button` 內部處理指標按下事件會攔截一般 `PointerPressed` → 在 `HeaderColumnsPanel` 以 `handledEventsToo: true` 註冊指標事件，並以 6 DIP 橫向門檻區分點擊排序與拖曳換序。
+- 避免重置 `ItemsSource` 造成閃爍 → 在 `ContainerContentChanging` 與 `ColumnOrderChanged` 原地重排 `StackPanel.Children`。
+
+### 待辦／已知限制
+- 僅支援 Windows 11 x64（不支援 ARM64）。
+- 拖曳欄位視覺回饋與雙／三窗格同步仍需在 Windows 11 桌面實測確認。
+
+---
+
+## 2026-12-19 - v1.4.7
+
+### 目標
+改善四項介面操作細節：雙擊頁籤跳至上一層目錄、路徑麵包屑顯示手指游標、目錄／檔案清單右側空白處不顯示 hover 效果、欄位標題分隔線常駐顯示。
+
+### 變更
+- 雙擊頁籤：`Views/Controls/ExplorerPaneControl.xaml` 與 `ExplorerPaneControl.xaml.cs` 在 `TabViewItem` 綁定 `DoubleTapped="OnTabItemDoubleTapped"`，排除關閉按鈕（`ButtonBase`）後於 `CanGoUp` 為真時呼叫 `GoUpAsync()`。
+- 路徑手指游標：新增 `Views/Controls/HandCursorGrid.cs`（設定 `ProtectedCursor = Hand` 與透明底色），並於 `ExplorerPaneControl.xaml` 的 `BreadcrumbBar.ItemTemplate` 包裹路徑文字。
+- 空白處不顯示 hover：`Styles/CommonStyles.xaml` 的 `CompactListViewItemStyle` 將 `HorizontalAlignment` 與 `HorizontalContentAlignment` 設為 `Left`，讓 `ListViewItem` 寬度貼合四個欄位而非延伸至右側空白區。
+- 欄位分隔線常駐：`Views/Controls/ResizeGrip.cs` 將指示線預設設為 `Width = 1`、`Opacity = 1.0`（滑過與拖曳時加寬至 `2`，拖曳時改用 `AppAccentBrush`），並補齊 `ThemeDictionaries` 筆刷解析及 `Loaded`／`ActualThemeChanged` 更新。
+- 版本更新至 `1.4.7`。
+
+### 問題與解法
+- `ProtectedCursor` 為 `protected` 屬性，無法直接在 XAML 指定 → 新增極簡 `HandCursorBorder` 控制項重用與 `ResizeGrip` 相同的 WinUI 3 官方模式。
+- `DetailsListView` 的 `ListViewItem` 預設橫向填滿整個窗格，導致滑過最後一欄右側空白處也會觸發 hover 高亮 → 將 `HorizontalAlignment`／`HorizontalContentAlignment` 改為 `Left`，讓項目寬度僅涵蓋欄位範圍。
+- `ResizeGrip` 原本僅在滑過時將 `Opacity` 設為 `0.85`，且只查 `Application.Current.Resources` 未查 `ThemeDictionaries` → 改為常駐顯示並依 `ActualTheme` 解析目前主題的 `AppBorderBrush`／`AppAccentBrush`。
+
+### 待辦／已知限制
+- 僅支援 Windows 11 x64（不支援 ARM64）。
+- 四項 UI 行為仍需在 Windows 11 桌面實測確認（含深淺色與主題切換下的分隔線顯示）。
+
+---
+
 ## 2026-12-19 - v1.4.6
 
 ### 目標

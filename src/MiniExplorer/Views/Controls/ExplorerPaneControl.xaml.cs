@@ -33,18 +33,33 @@ public sealed partial class ExplorerPaneControl : UserControl
         nameof(ColumnLayout),
         typeof(ColumnLayoutViewModel),
         typeof(ExplorerPaneControl),
-        new PropertyMetadata(null));
+        new PropertyMetadata(null, OnColumnLayoutChanged));
+
+    private const double ColumnDragThreshold = 6.0;
 
     private ExplorerTabViewModel? _observedTab;
     private double _dragStartColumnWidth;
+    private FileSortColumn? _pendingDragColumn;
+    private FileSortColumn? _activeDragColumn;
+    private ButtonBase? _pendingDragSourceButton;
+    private bool _hasHeaderPointerCapture;
+    private double _columnDragStartX;
+    private uint _columnDragPointerId;
+    private int _columnDropTargetIndex = -1;
+    private bool _suppressNextSortClick;
 
     public ExplorerPaneControl()
     {
         InitializeComponent();
         AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnPanePointerPressed), handledEventsToo: true);
+        HeaderColumnsPanel.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnHeaderPointerPressed), handledEventsToo: true);
+        HeaderColumnsPanel.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnHeaderPointerMoved), handledEventsToo: true);
+        HeaderColumnsPanel.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(OnHeaderPointerReleased), handledEventsToo: true);
+        HeaderColumnsPanel.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(OnHeaderPointerCaptureLost), handledEventsToo: true);
         GotFocus += OnPaneGotFocus;
         Loaded += (_, _) =>
         {
+            ApplyColumnOrder();
             UpdateSortIndicators();
             UpdateActiveBorder();
         };
@@ -189,6 +204,26 @@ public sealed partial class ExplorerPaneControl : UserControl
     private static void OnMultiPaneActiveChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         ((ExplorerPaneControl)d).UpdateActiveBorder();
+    }
+
+    private static void OnColumnLayoutChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var control = (ExplorerPaneControl)d;
+        if (e.OldValue is ColumnLayoutViewModel oldLayout)
+        {
+            oldLayout.ColumnOrderChanged -= control.OnColumnOrderChanged;
+        }
+
+        if (e.NewValue is ColumnLayoutViewModel newLayout)
+        {
+            newLayout.ColumnOrderChanged += control.OnColumnOrderChanged;
+            control.ApplyColumnOrder();
+        }
+    }
+
+    private void OnColumnOrderChanged(object? sender, EventArgs e)
+    {
+        ApplyColumnOrder();
     }
 
     private void OnPanePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -341,6 +376,26 @@ public sealed partial class ExplorerPaneControl : UserControl
         }
     }
 
+    private async void OnTabItemDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        var current = e.OriginalSource as DependencyObject;
+        while (current is not null && !ReferenceEquals(current, sender))
+        {
+            if (current is ButtonBase)
+            {
+                return;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        if (sender is TabViewItem { Tag: ExplorerTabViewModel { CanGoUp: true } tab })
+        {
+            e.Handled = true;
+            await tab.GoUpAsync();
+        }
+    }
+
     private async void OnDuplicateTabMenuClick(object sender, RoutedEventArgs e)
     {
         if (Pane is not null && sender is FrameworkElement { Tag: ExplorerTabViewModel tab })
@@ -448,10 +503,21 @@ public sealed partial class ExplorerPaneControl : UserControl
         BreadcrumbContainer.Visibility = Visibility.Visible;
     }
 
-    private void OnSortNameClick(object sender, RoutedEventArgs e) => Pane?.SelectedTab?.SortBy(FileSortColumn.Name);
-    private void OnSortDateClick(object sender, RoutedEventArgs e) => Pane?.SelectedTab?.SortBy(FileSortColumn.DateModified);
-    private void OnSortTypeClick(object sender, RoutedEventArgs e) => Pane?.SelectedTab?.SortBy(FileSortColumn.Type);
-    private void OnSortSizeClick(object sender, RoutedEventArgs e) => Pane?.SelectedTab?.SortBy(FileSortColumn.Size);
+    private void OnSortNameClick(object sender, RoutedEventArgs e) => HandleSortClick(FileSortColumn.Name);
+    private void OnSortDateClick(object sender, RoutedEventArgs e) => HandleSortClick(FileSortColumn.DateModified);
+    private void OnSortTypeClick(object sender, RoutedEventArgs e) => HandleSortClick(FileSortColumn.Type);
+    private void OnSortSizeClick(object sender, RoutedEventArgs e) => HandleSortClick(FileSortColumn.Size);
+
+    private void HandleSortClick(FileSortColumn column)
+    {
+        if (_suppressNextSortClick)
+        {
+            _suppressNextSortClick = false;
+            return;
+        }
+
+        Pane?.SelectedTab?.SortBy(column);
+    }
 
     private void UpdateSortIndicators()
     {
@@ -624,9 +690,408 @@ public sealed partial class ExplorerPaneControl : UserControl
         }
     }
 
+    private void OnDetailsHeaderRightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (ColumnLayout is null)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        var flyout = new MenuFlyout();
+
+        var columns = new (FileSortColumn Column, string Label)[]
+        {
+            (FileSortColumn.Name, "名稱"),
+            (FileSortColumn.DateModified, "修改日期"),
+            (FileSortColumn.Type, "類型"),
+            (FileSortColumn.Size, "大小")
+        };
+
+        foreach (var (column, label) in columns)
+        {
+            var isLocked = column == FileSortColumn.Name;
+            var item = new ToggleMenuFlyoutItem
+            {
+                Text = isLocked ? $"{label}（固定顯示）" : label,
+                IsChecked = ColumnLayout.IsColumnVisible(column),
+                IsEnabled = !isLocked
+            };
+            if (!isLocked)
+            {
+                item.Click += (_, _) =>
+                {
+                    if (ColumnLayout.SetColumnVisible(column, item.IsChecked))
+                    {
+                        ColumnWidthsChanged?.Invoke(this, EventArgs.Empty);
+                    }
+                };
+            }
+
+            flyout.Items.Add(item);
+        }
+
+        flyout.Items.Add(new MenuFlyoutSeparator());
+
+        var showAllItem = new MenuFlyoutItem
+        {
+            Text = "顯示所有欄位",
+            IsEnabled = ColumnLayout.HiddenColumns.Count > 0
+        };
+        showAllItem.Click += (_, _) =>
+        {
+            if (ColumnLayout.ShowAllColumns())
+            {
+                ColumnWidthsChanged?.Invoke(this, EventArgs.Empty);
+            }
+        };
+        flyout.Items.Add(showAllItem);
+
+        flyout.ShowAt(DetailsHeaderGrid, e.GetPosition(DetailsHeaderGrid));
+    }
+
     private void OnColumnResizeCompleted(object? sender, EventArgs e)
     {
         ColumnWidthsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ApplyColumnOrder()
+    {
+        if (ColumnLayout is null)
+        {
+            return;
+        }
+
+        var order = ColumnLayout.ColumnOrder;
+        ReorderChildrenByColumnTag(HeaderColumnsPanel, order);
+
+        var itemCount = DetailsListView.Items.Count;
+        for (var i = 0; i < itemCount; i++)
+        {
+            if (DetailsListView.ContainerFromIndex(i) is ListViewItem { ContentTemplateRoot: StackPanel rowPanel })
+            {
+                ReorderChildrenByColumnTag(rowPanel, order);
+            }
+        }
+    }
+
+    private void OnDetailsListViewContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.InRecycleQueue || ColumnLayout is null)
+        {
+            return;
+        }
+
+        if (args.ItemContainer?.ContentTemplateRoot is StackPanel rowPanel)
+        {
+            ReorderChildrenByColumnTag(rowPanel, ColumnLayout.ColumnOrder);
+        }
+    }
+
+    private static void ReorderChildrenByColumnTag(StackPanel panel, IReadOnlyList<FileSortColumn> order)
+    {
+        if (panel.Children.Count != order.Count)
+        {
+            return;
+        }
+
+        var alreadyOrdered = true;
+        for (var i = 0; i < order.Count; i++)
+        {
+            if (!TryGetColumnTag(panel.Children[i], out var tagColumn) || tagColumn != order[i])
+            {
+                alreadyOrdered = false;
+                break;
+            }
+        }
+
+        if (alreadyOrdered)
+        {
+            return;
+        }
+
+        var map = new Dictionary<FileSortColumn, UIElement>(order.Count);
+        foreach (var child in panel.Children)
+        {
+            if (TryGetColumnTag(child, out var column))
+            {
+                map[column] = child;
+            }
+        }
+
+        if (map.Count != order.Count)
+        {
+            return;
+        }
+
+        panel.Children.Clear();
+        foreach (var column in order)
+        {
+            panel.Children.Add(map[column]);
+        }
+    }
+
+    private static bool TryGetColumnTag(UIElement element, out FileSortColumn column)
+    {
+        if (element is FrameworkElement fe && fe.Tag is string tag && Enum.TryParse(tag, out column))
+        {
+            return true;
+        }
+
+        column = default;
+        return false;
+    }
+
+    private void OnHeaderPointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        var point = e.GetCurrentPoint(HeaderColumnsPanel);
+        if (!point.Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        if (IsInsideResizeGrip(e.OriginalSource as DependencyObject))
+        {
+            return;
+        }
+
+        if (TryFindHeaderColumn(e.OriginalSource as DependencyObject, out var column))
+        {
+            _suppressNextSortClick = false;
+            _pendingDragColumn = column;
+            _pendingDragSourceButton = FindAncestorButtonBase(e.OriginalSource as DependencyObject);
+            _activeDragColumn = null;
+            _hasHeaderPointerCapture = false;
+            _columnDragStartX = point.Position.X;
+            _columnDragPointerId = e.Pointer.PointerId;
+            _columnDropTargetIndex = -1;
+        }
+    }
+
+    private void OnHeaderPointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerId != _columnDragPointerId || ColumnLayout is null)
+        {
+            return;
+        }
+
+        if (_pendingDragColumn is null && _activeDragColumn is null)
+        {
+            return;
+        }
+
+        var currentX = e.GetCurrentPoint(HeaderColumnsPanel).Position.X;
+
+        if (_activeDragColumn is null && _pendingDragColumn is { } pending)
+        {
+            if (Math.Abs(currentX - _columnDragStartX) < ColumnDragThreshold)
+            {
+                return;
+            }
+
+            _activeDragColumn = pending;
+            _pendingDragColumn = null;
+
+            // Release the child Button's pointer capture before capturing on HeaderColumnsPanel
+            // so the child's PointerCaptureLost does not interfere with our drag session.
+            _pendingDragSourceButton?.ReleasePointerCapture(e.Pointer);
+            _pendingDragSourceButton = null;
+            _hasHeaderPointerCapture = HeaderColumnsPanel.CapturePointer(e.Pointer);
+
+            SetHeaderOpacity(pending, 0.55);
+        }
+
+        if (_activeDragColumn is { } dragged)
+        {
+            UpdateColumnDropIndicator(dragged, currentX);
+            e.Handled = true;
+        }
+    }
+
+    private void OnHeaderPointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerId != _columnDragPointerId)
+        {
+            return;
+        }
+
+        if (_activeDragColumn is { } dragged)
+        {
+            var targetIndex = _columnDropTargetIndex;
+            EndColumnDrag(e.Pointer);
+            _suppressNextSortClick = true;
+            e.Handled = true;
+
+            if (ColumnLayout is not null && targetIndex >= 0 && ColumnLayout.MoveColumn(dragged, targetIndex))
+            {
+                ColumnWidthsChanged?.Invoke(this, EventArgs.Empty);
+            }
+
+            // Reset suppression on next dispatcher turn in case the Button does not fire Click.
+            _ = DispatcherQueue.TryEnqueue(() => _suppressNextSortClick = false);
+            return;
+        }
+
+        _pendingDragColumn = null;
+        _pendingDragSourceButton = null;
+    }
+
+    private void OnHeaderPointerCaptureLost(object sender, PointerRoutedEventArgs e)
+    {
+        // Ignore PointerCaptureLost bubbling from a child header Button when we steal capture.
+        if (!ReferenceEquals(e.OriginalSource, HeaderColumnsPanel))
+        {
+            return;
+        }
+
+        if (_activeDragColumn is not null)
+        {
+            EndColumnDrag(pointer: null);
+        }
+
+        _pendingDragColumn = null;
+        _pendingDragSourceButton = null;
+    }
+
+    private void EndColumnDrag(Pointer? pointer)
+    {
+        if (_activeDragColumn is { } dragged)
+        {
+            SetHeaderOpacity(dragged, 1.0);
+        }
+
+        var hadCapture = _hasHeaderPointerCapture;
+        _hasHeaderPointerCapture = false;
+        _activeDragColumn = null;
+        _pendingDragColumn = null;
+        _pendingDragSourceButton = null;
+        _columnDropTargetIndex = -1;
+        ColumnDropIndicator.Visibility = Visibility.Collapsed;
+
+        if (hadCapture && pointer is not null)
+        {
+            HeaderColumnsPanel.ReleasePointerCapture(pointer);
+        }
+    }
+
+    private void UpdateColumnDropIndicator(FileSortColumn draggedColumn, double pointerX)
+    {
+        var order = ColumnLayout?.ColumnOrder;
+        if (order is null)
+        {
+            return;
+        }
+
+        var sourceIndex = -1;
+        for (var i = 0; i < order.Count; i++)
+        {
+            if (order[i] == draggedColumn)
+            {
+                sourceIndex = i;
+                break;
+            }
+        }
+
+        if (sourceIndex < 0)
+        {
+            return;
+        }
+
+        var insertSlot = order.Count;
+        var indicatorX = 0.0;
+        var cumulativeX = 0.0;
+
+        for (var i = 0; i < order.Count; i++)
+        {
+            if (!ColumnLayout!.IsColumnVisible(order[i]))
+            {
+                continue;
+            }
+
+            var width = ColumnLayout.GetColumnWidth(order[i]);
+            if (pointerX < cumulativeX + (width / 2.0))
+            {
+                insertSlot = i;
+                indicatorX = cumulativeX;
+                break;
+            }
+
+            cumulativeX += width;
+            indicatorX = cumulativeX;
+        }
+
+        var targetIndex = insertSlot > sourceIndex ? insertSlot - 1 : insertSlot;
+        _columnDropTargetIndex = targetIndex;
+
+        if (targetIndex == sourceIndex)
+        {
+            ColumnDropIndicator.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        ColumnDropIndicator.Margin = new Thickness(Math.Max(0, indicatorX - 1), 0, 0, 0);
+        ColumnDropIndicator.Visibility = Visibility.Visible;
+    }
+
+    private void SetHeaderOpacity(FileSortColumn column, double opacity)
+    {
+        foreach (var child in HeaderColumnsPanel.Children)
+        {
+            if (TryGetColumnTag(child, out var tagColumn) && tagColumn == column)
+            {
+                child.Opacity = opacity;
+                break;
+            }
+        }
+    }
+
+    private ButtonBase? FindAncestorButtonBase(DependencyObject? source)
+    {
+        var current = source;
+        while (current is not null && !ReferenceEquals(current, HeaderColumnsPanel))
+        {
+            if (current is ButtonBase button)
+            {
+                return button;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return null;
+    }
+
+    private bool IsInsideResizeGrip(DependencyObject? source)
+    {
+        var current = source;
+        while (current is not null && !ReferenceEquals(current, HeaderColumnsPanel))
+        {
+            if (current is ResizeGrip)
+            {
+                return true;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return false;
+    }
+
+    private bool TryFindHeaderColumn(DependencyObject? source, out FileSortColumn column)
+    {
+        var current = source;
+        while (current is not null && !ReferenceEquals(current, HeaderColumnsPanel))
+        {
+            if (current is FrameworkElement fe && TryGetColumnTag(fe, out column))
+            {
+                return true;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        column = default;
+        return false;
     }
 
     private void OnFileSelectionChanged(object sender, SelectionChangedEventArgs e)

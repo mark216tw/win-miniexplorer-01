@@ -11,6 +11,7 @@ public sealed class ResizeGrip : Grid
 {
     private readonly Border _indicator;
     private bool _isDragging;
+    private bool _isHovered;
     private double _dragStartX;
     private uint _capturedPointerId;
 
@@ -23,17 +24,19 @@ public sealed class ResizeGrip : Grid
 
         _indicator = new Border
         {
-            Width = 2,
-            CornerRadius = new CornerRadius(1),
+            Width = 1,
+            CornerRadius = new CornerRadius(0.5),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Stretch,
-            Margin = new Thickness(0, 4, 0, 4),
-            Opacity = 0.0
+            Margin = new Thickness(0, 3, 0, 3),
+            Opacity = 1.0
         };
         Children.Add(_indicator);
 
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
 
+        Loaded += (_, _) => UpdateIndicatorVisual(_isHovered, _isDragging);
+        ActualThemeChanged += (_, _) => UpdateIndicatorVisual(_isHovered, _isDragging);
         PointerEntered += OnPointerEntered;
         PointerExited += OnPointerExited;
         PointerPressed += OnPointerPressed;
@@ -51,16 +54,39 @@ public sealed class ResizeGrip : Grid
     private void UpdateIndicatorVisual(bool hovered, bool dragging)
     {
         var key = dragging ? "AppAccentBrush" : "AppBorderBrush";
-        if (Application.Current.Resources.TryGetValue(key, out var obj) && obj is Brush brush)
+        var brush = ResolveThemeBrush(key);
+        if (brush is not null)
         {
             _indicator.Background = brush;
         }
 
-        _indicator.Opacity = dragging ? 1.0 : hovered ? 0.85 : 0.0;
+        _indicator.Width = dragging || hovered ? 2 : 1;
+        _indicator.Opacity = 1.0;
+    }
+
+    private Brush? ResolveThemeBrush(string key)
+    {
+        var themeKey = ActualTheme == ElementTheme.Dark ? "Dark" : "Light";
+        var merged = Application.Current.Resources.MergedDictionaries;
+        for (var i = merged.Count - 1; i >= 0; i--)
+        {
+            if (merged[i].ThemeDictionaries.TryGetValue(themeKey, out var tdObj)
+                && tdObj is ResourceDictionary themeDict
+                && themeDict.TryGetValue(key, out var res)
+                && res is Brush themedBrush)
+            {
+                return themedBrush;
+            }
+        }
+
+        return Application.Current.Resources.TryGetValue(key, out var obj) && obj is Brush brush
+            ? brush
+            : null;
     }
 
     private void OnPointerEntered(object sender, PointerRoutedEventArgs e)
     {
+        _isHovered = true;
         if (!_isDragging)
         {
             UpdateIndicatorVisual(hovered: true, dragging: false);
@@ -69,6 +95,7 @@ public sealed class ResizeGrip : Grid
 
     private void OnPointerExited(object sender, PointerRoutedEventArgs e)
     {
+        _isHovered = false;
         if (!_isDragging)
         {
             UpdateIndicatorVisual(hovered: false, dragging: false);

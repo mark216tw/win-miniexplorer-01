@@ -188,7 +188,7 @@ ExplorerTabViewModel.LoadDirectoryInternalAsync(current, isSilentRefresh: true)
 
 - `DisplayMode`、`ThemePreset`
 - `WindowState`（X、Y、Width、Height、IsMaximized）
-- `SidebarWidth`、`PreviewPaneWidth`、`ColumnWidths`
+- `SidebarWidth`、`PreviewPaneWidth`、`ColumnWidths`（含 `ColumnOrder`、`HiddenColumns`）
 - `PaneCount`（1～3）、`IsDualPaneEnabled`（舊版相容）、`IsPreviewPaneVisible`、`ShowHiddenFiles`、`DefaultViewMode`
 - `LeftPaneTabs`／`RightPaneTabs`／`ThirdPaneTabs`（`TabSessionState`）與作用中索引
 - `Bookmarks`（`BookmarkItem`）
@@ -219,7 +219,8 @@ ExplorerTabViewModel.LoadDirectoryInternalAsync(current, isSilentRefresh: true)
 `tests/MiniExplorer.Tests` 以 xUnit 驗證不依賴 UI 的核心邏輯：
 
 - `FileSystemServiceTests`：隱藏檔過濾、位元組格式化、麵包屑與檔名驗證。
-- `JsonSettingsServiceTests`：設定往返（含每目錄排序）、損毀回退、書籤合併／取代匯入。
+- `JsonSettingsServiceTests`：設定往返（含每目錄排序與欄位順序）、損毀回退、書籤合併／取代匯入。
+- `ColumnLayoutViewModelTests`：欄位順序重排、正規化、顯示／隱藏欄位與 `Name` 欄位鎖定。
 - `ExplorerTabViewModelTests`：導覽歷史、篩選排序、每目錄排序還原、原地更新、批次更新通知。
 - `ExplorerPaneViewModelTests`：頁籤鎖定／關閉／復原、工作階段還原、重複釋放安全。
 - `DirectorySortServiceTests`：排序偏好的設定、正規化、載入與匯出。

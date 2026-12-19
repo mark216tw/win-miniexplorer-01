@@ -42,6 +42,7 @@
   <data name="Settings_ThemePreset.Text" xml:space="preserve"><value>主題色彩</value></data>
   <data name="Settings_DisplayFontSize.Text" xml:space="preserve"><value>顯示字型大小</value></data>
   <data name="Settings_SystemContextMenu.Text" xml:space="preserve"><value>右鍵選單第一層系統選項</value></data>
+  <data name="Settings_Columns.Text" xml:space="preserve"><value>清單顯示欄位</value></data>
   <data name="Settings_General.Text" xml:space="preserve"><value>一般偏好</value></data>
   <data name="Settings_About.Text" xml:space="preserve"><value>關於 mini檔案總管</value></data>
   <data name="Theme_ClassicBlue" xml:space="preserve"><value>經典藍</value></data>

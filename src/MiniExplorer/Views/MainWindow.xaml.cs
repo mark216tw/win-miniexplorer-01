@@ -1323,6 +1323,53 @@ public sealed partial class MainWindow : Window
         };
         hiddenToggle.Toggled += (_, _) => ViewModel.Settings.ShowHiddenFiles = hiddenToggle.IsOn;
 
+        var columnsChanged = false;
+        var columnsCheckPanel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 12
+        };
+
+        var columnOptions = new (FileSortColumn Column, string Label)[]
+        {
+            (FileSortColumn.Name, "名稱"),
+            (FileSortColumn.DateModified, "修改日期"),
+            (FileSortColumn.Type, "類型"),
+            (FileSortColumn.Size, "大小")
+        };
+
+        foreach (var (column, label) in columnOptions)
+        {
+            var isLocked = column == FileSortColumn.Name;
+            var checkBox = new CheckBox
+            {
+                Content = label,
+                IsChecked = ViewModel.ColumnLayout.IsColumnVisible(column),
+                IsEnabled = !isLocked,
+                MinWidth = 0
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(checkBox, $"顯示{label}欄位");
+            if (!isLocked)
+            {
+                void ApplyColumnCheck()
+                {
+                    if (ViewModel.ColumnLayout.SetColumnVisible(column, checkBox.IsChecked == true))
+                    {
+                        columnsChanged = true;
+                    }
+                }
+
+                checkBox.Checked += (_, _) => ApplyColumnCheck();
+                checkBox.Unchecked += (_, _) => ApplyColumnCheck();
+            }
+
+            columnsCheckPanel.Children.Add(checkBox);
+        }
+
+        var columnsSection = new StackPanel { Spacing = 4 };
+        columnsSection.Children.Add(new TextBlock { Text = "清單顯示欄位" });
+        columnsSection.Children.Add(columnsCheckPanel);
+
         static string FormatFontSizeLabel(double size)
         {
             var rounded = (int)DisplayTypographyViewModel.Normalize(size);
@@ -1449,6 +1496,7 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(themeCombo);
         panel.Children.Add(fontSizeSection);
         panel.Children.Add(hiddenToggle);
+        panel.Children.Add(columnsSection);
         panel.Children.Add(new Border { Height = 1, Opacity = 0.2 });
         panel.Children.Add(systemMenuSection);
         panel.Children.Add(new Border { Height = 1, Opacity = 0.2 });
@@ -1472,6 +1520,11 @@ public sealed partial class MainWindow : Window
         };
 
         await settingsDialog.ShowAsync();
+
+        if (columnsChanged)
+        {
+            await ViewModel.SaveSettingsAsync();
+        }
 
         if (openSystemMenuConfig)
         {

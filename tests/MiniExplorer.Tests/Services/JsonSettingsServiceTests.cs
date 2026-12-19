@@ -37,7 +37,8 @@ public sealed class JsonSettingsServiceTests : IDisposable
                 NameWidth = 360,
                 DateModifiedWidth = 150,
                 TypeWidth = 120,
-                SizeWidth = 96
+                SizeWidth = 96,
+                ColumnOrder = [FileSortColumn.Name, FileSortColumn.Size, FileSortColumn.DateModified, FileSortColumn.Type]
             },
             WindowState = new WindowStateSettings { X = 100, Y = 80, Width = 1400, Height = 900, IsMaximized = false },
             ThirdPaneTabs = [new TabSessionState { Path = @"C:\Third", IsLocked = true }],
@@ -71,6 +72,9 @@ public sealed class JsonSettingsServiceTests : IDisposable
         Assert.Equal(150, loaded.ColumnWidths.DateModifiedWidth);
         Assert.Equal(120, loaded.ColumnWidths.TypeWidth);
         Assert.Equal(96, loaded.ColumnWidths.SizeWidth);
+        Assert.Equal(
+            [FileSortColumn.Name, FileSortColumn.Size, FileSortColumn.DateModified, FileSortColumn.Type],
+            loaded.ColumnWidths.ColumnOrder);
         Assert.Equal(1400, loaded.WindowState.Width);
         Assert.Single(loaded.ThirdPaneTabs);
         Assert.Equal(@"C:\Third", loaded.ThirdPaneTabs[0].Path);
