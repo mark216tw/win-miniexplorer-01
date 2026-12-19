@@ -248,8 +248,10 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="SidebarColumn" Width="204" MinWidth="140" />
                 <ColumnDefinition Width="6" />
-                <ColumnDefinition Width="*" MinWidth="100" />
+                <ColumnDefinition x:Name="LeftPaneColumn" Width="*" MinWidth="120" />
+                <ColumnDefinition x:Name="LeftRightResizeGripColumn" Width="0" />
                 <ColumnDefinition x:Name="RightPaneColumn" Width="0" />
+                <ColumnDefinition x:Name="RightThirdResizeGripColumn" Width="0" />
                 <ColumnDefinition x:Name="ThirdPaneColumn" Width="0" />
                 <ColumnDefinition x:Name="PreviewResizeGripColumn" Width="0" />
                 <ColumnDefinition x:Name="PreviewPaneColumn" Width="0" />
@@ -382,6 +384,7 @@
             <controls:ResizeGrip
                 x:Name="SidebarResizeGrip"
                 Grid.Column="1"
+                ShowIndicatorLine="False"
                 AutomationProperties.Name="調整快速存取寬度"
                 ToolTipService.ToolTip="拖曳以調整快速存取寬度"
                 DragStarted="OnSidebarResizeStarted"
@@ -396,21 +399,43 @@
                 ColumnLayout="{x:Bind ViewModel.ColumnLayout, Mode=OneWay}"
                 IsMultiPaneActive="{x:Bind ViewModel.IsMultiPaneActive, Mode=OneWay}" />
 
+            <!-- Left/Right Pane Resize Grip -->
+            <controls:ResizeGrip
+                x:Name="LeftRightResizeGrip"
+                Grid.Column="3"
+                ShowIndicatorLine="False"
+                Visibility="Collapsed"
+                AutomationProperties.Name="調整左右窗格寬度"
+                ToolTipService.ToolTip="拖曳以調整窗格寬度"
+                DragStarted="OnLeftRightResizeStarted"
+                DragDelta="OnLeftRightResizeDelta"
+                DragCompleted="OnPaneResizeCompleted" />
+
             <!-- Right Explorer Pane (2+ Pane Modes) -->
             <controls:ExplorerPaneControl
                 x:Name="RightPaneControl"
-                Grid.Column="3"
-                Margin="4,0,0,0"
+                Grid.Column="4"
                 Visibility="Collapsed"
                 Pane="{x:Bind ViewModel.RightPane, Mode=OneWay}"
                 ColumnLayout="{x:Bind ViewModel.ColumnLayout, Mode=OneWay}"
                 IsMultiPaneActive="{x:Bind ViewModel.IsMultiPaneActive, Mode=OneWay}" />
 
+            <!-- Right/Third Pane Resize Grip -->
+            <controls:ResizeGrip
+                x:Name="RightThirdResizeGrip"
+                Grid.Column="5"
+                ShowIndicatorLine="False"
+                Visibility="Collapsed"
+                AutomationProperties.Name="調整中右窗格寬度"
+                ToolTipService.ToolTip="拖曳以調整窗格寬度"
+                DragStarted="OnRightThirdResizeStarted"
+                DragDelta="OnRightThirdResizeDelta"
+                DragCompleted="OnPaneResizeCompleted" />
+
             <!-- Third Explorer Pane (3 Pane Mode) -->
             <controls:ExplorerPaneControl
                 x:Name="ThirdPaneControl"
-                Grid.Column="4"
-                Margin="4,0,0,0"
+                Grid.Column="6"
                 Visibility="Collapsed"
                 Pane="{x:Bind ViewModel.ThirdPane, Mode=OneWay}"
                 ColumnLayout="{x:Bind ViewModel.ColumnLayout, Mode=OneWay}"
@@ -419,7 +444,8 @@
             <!-- Preview Pane Resize Grip -->
             <controls:ResizeGrip
                 x:Name="PreviewResizeGrip"
-                Grid.Column="5"
+                Grid.Column="7"
+                ShowIndicatorLine="False"
                 Visibility="Collapsed"
                 AutomationProperties.Name="調整預覽窗格寬度"
                 ToolTipService.ToolTip="拖曳以調整預覽窗格寬度"
@@ -430,7 +456,7 @@
             <!-- Right Preview Pane -->
             <controls:PreviewPaneControl
                 x:Name="PreviewPaneControl"
-                Grid.Column="6"
+                Grid.Column="8"
                 Visibility="Collapsed"
                 ViewModel="{x:Bind ViewModel.PreviewPane, Mode=OneWay}" />
 
@@ -438,7 +464,7 @@
             <Border
                 x:Name="BannerContainer"
                 Grid.Column="2"
-                Grid.ColumnSpan="3"
+                Grid.ColumnSpan="5"
                 VerticalAlignment="Bottom"
                 HorizontalAlignment="Center"
                 Margin="0,0,0,8"

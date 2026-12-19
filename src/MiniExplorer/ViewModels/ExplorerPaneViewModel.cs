@@ -225,6 +225,52 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
         SelectedTab = Tabs[safeIndex];
     }
 
+    public void SwapStateWith(ExplorerPaneViewModel other)
+    {
+        if (ReferenceEquals(this, other))
+        {
+            return;
+        }
+
+        var thisTabs = Tabs.ToList();
+        var otherTabs = other.Tabs.ToList();
+        var thisSelected = SelectedTab;
+        var otherSelected = other.SelectedTab;
+        var thisClosed = _recentlyClosedPaths.Reverse().ToList();
+        var otherClosed = other._recentlyClosedPaths.Reverse().ToList();
+
+        Tabs.Clear();
+        other.Tabs.Clear();
+
+        foreach (var tab in otherTabs)
+        {
+            Tabs.Add(tab);
+        }
+
+        foreach (var tab in thisTabs)
+        {
+            other.Tabs.Add(tab);
+        }
+
+        _recentlyClosedPaths.Clear();
+        foreach (var path in otherClosed)
+        {
+            _recentlyClosedPaths.Push(path);
+        }
+
+        other._recentlyClosedPaths.Clear();
+        foreach (var path in thisClosed)
+        {
+            other._recentlyClosedPaths.Push(path);
+        }
+
+        CanReopenClosedTab = _recentlyClosedPaths.Count > 0;
+        other.CanReopenClosedTab = other._recentlyClosedPaths.Count > 0;
+
+        SelectedTab = otherSelected;
+        other.SelectedTab = thisSelected;
+    }
+
     public void Dispose()
     {
         if (_disposed)

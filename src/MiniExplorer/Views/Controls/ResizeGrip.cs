@@ -9,6 +9,12 @@ namespace Com.MiniExplorer.Views.Controls;
 
 public sealed class ResizeGrip : Grid
 {
+    public static readonly DependencyProperty ShowIndicatorLineProperty = DependencyProperty.Register(
+        nameof(ShowIndicatorLine),
+        typeof(bool),
+        typeof(ResizeGrip),
+        new PropertyMetadata(true, OnShowIndicatorLineChanged));
+
     private readonly Border _indicator;
     private bool _isDragging;
     private bool _isHovered;
@@ -45,14 +51,33 @@ public sealed class ResizeGrip : Grid
         PointerCaptureLost += OnPointerCaptureLost;
     }
 
+    public bool ShowIndicatorLine
+    {
+        get => (bool)GetValue(ShowIndicatorLineProperty);
+        set => SetValue(ShowIndicatorLineProperty, value);
+    }
+
     public event EventHandler? DragStarted;
 
     public event EventHandler<double>? DragDelta;
 
     public event EventHandler? DragCompleted;
 
+    private static void OnShowIndicatorLineChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var grip = (ResizeGrip)d;
+        grip.UpdateIndicatorVisual(grip._isHovered, grip._isDragging);
+    }
+
     private void UpdateIndicatorVisual(bool hovered, bool dragging)
     {
+        if (!ShowIndicatorLine)
+        {
+            _indicator.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _indicator.Visibility = Visibility.Visible;
         var key = dragging ? "AppAccentBrush" : "AppBorderBrush";
         var brush = ResolveThemeBrush(key);
         if (brush is not null)

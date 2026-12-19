@@ -27,6 +27,9 @@ public sealed partial class MainWindow : Window
     private readonly AppSettings _preloadedSettings;
     private double _dragStartSidebarWidth;
     private double _dragStartPreviewWidth;
+    private double _dragStartFirstPaneWidth;
+    private double _dragStartSecondPaneWidth;
+    private double _dragCombinedPaneWeight;
     private bool _hasSavedOnClose;
 
     public MainWindow(
@@ -135,7 +138,10 @@ public sealed partial class MainWindow : Window
         if (e.PropertyName is nameof(MainViewModel.PaneCount)
             or nameof(MainViewModel.IsPreviewPaneVisible)
             or nameof(MainViewModel.SidebarWidth)
-            or nameof(MainViewModel.PreviewPaneWidth))
+            or nameof(MainViewModel.PreviewPaneWidth)
+            or nameof(MainViewModel.LeftPaneWeight)
+            or nameof(MainViewModel.RightPaneWeight)
+            or nameof(MainViewModel.ThirdPaneWeight))
         {
             UpdateLayoutColumns();
         }
@@ -152,15 +158,33 @@ public sealed partial class MainWindow : Window
 
         var paneCount = PaneLayout.Normalize(ViewModel.PaneCount);
         var showRight = paneCount >= 2;
-        RightPaneControl.Visibility = showRight ? Visibility.Visible : Visibility.Collapsed;
-        RightPaneColumn.Width = showRight
-            ? new GridLength(1, GridUnitType.Star)
+        var showThird = paneCount >= 3;
+
+        LeftPaneColumn.MinWidth = MainViewModel.MinExplorerPaneWidth;
+        LeftPaneColumn.Width = showRight
+            ? new GridLength(MainViewModel.NormalizePaneWeight(ViewModel.LeftPaneWeight), GridUnitType.Star)
+            : new GridLength(1, GridUnitType.Star);
+
+        LeftRightResizeGrip.Visibility = showRight ? Visibility.Visible : Visibility.Collapsed;
+        LeftRightResizeGripColumn.Width = showRight
+            ? new GridLength(6, GridUnitType.Pixel)
             : new GridLength(0);
 
-        var showThird = paneCount >= 3;
+        RightPaneControl.Visibility = showRight ? Visibility.Visible : Visibility.Collapsed;
+        RightPaneColumn.MinWidth = showRight ? MainViewModel.MinExplorerPaneWidth : 0;
+        RightPaneColumn.Width = showRight
+            ? new GridLength(MainViewModel.NormalizePaneWeight(ViewModel.RightPaneWeight), GridUnitType.Star)
+            : new GridLength(0);
+
+        RightThirdResizeGrip.Visibility = showThird ? Visibility.Visible : Visibility.Collapsed;
+        RightThirdResizeGripColumn.Width = showThird
+            ? new GridLength(6, GridUnitType.Pixel)
+            : new GridLength(0);
+
         ThirdPaneControl.Visibility = showThird ? Visibility.Visible : Visibility.Collapsed;
+        ThirdPaneColumn.MinWidth = showThird ? MainViewModel.MinExplorerPaneWidth : 0;
         ThirdPaneColumn.Width = showThird
-            ? new GridLength(1, GridUnitType.Star)
+            ? new GridLength(MainViewModel.NormalizePaneWeight(ViewModel.ThirdPaneWeight), GridUnitType.Star)
             : new GridLength(0);
 
         var showPreview = ViewModel.IsPreviewPaneVisible;
@@ -198,6 +222,76 @@ public sealed partial class MainWindow : Window
         ViewModel.PreviewPaneWidth = Math.Round(clamped);
     }
 
+    private void OnLeftRightResizeStarted(object? sender, EventArgs e)
+    {
+        _dragStartFirstPaneWidth = LeftPaneColumn.ActualWidth;
+        _dragStartSecondPaneWidth = RightPaneColumn.ActualWidth;
+        _dragCombinedPaneWeight = MainViewModel.NormalizePaneWeight(ViewModel.LeftPaneWeight)
+            + MainViewModel.NormalizePaneWeight(ViewModel.RightPaneWeight);
+    }
+
+    private void OnLeftRightResizeDelta(object? sender, double totalDelta)
+    {
+        var (firstWeight, secondWeight) = ComputePairWeights(
+            _dragStartFirstPaneWidth,
+            _dragStartSecondPaneWidth,
+            _dragCombinedPaneWeight,
+            totalDelta);
+        if (firstWeight is null || secondWeight is null)
+        {
+            return;
+        }
+
+        ViewModel.LeftPaneWeight = firstWeight.Value;
+        ViewModel.RightPaneWeight = secondWeight.Value;
+    }
+
+    private void OnRightThirdResizeStarted(object? sender, EventArgs e)
+    {
+        _dragStartFirstPaneWidth = RightPaneColumn.ActualWidth;
+        _dragStartSecondPaneWidth = ThirdPaneColumn.ActualWidth;
+        _dragCombinedPaneWeight = MainViewModel.NormalizePaneWeight(ViewModel.RightPaneWeight)
+            + MainViewModel.NormalizePaneWeight(ViewModel.ThirdPaneWeight);
+    }
+
+    private void OnRightThirdResizeDelta(object? sender, double totalDelta)
+    {
+        var (firstWeight, secondWeight) = ComputePairWeights(
+            _dragStartFirstPaneWidth,
+            _dragStartSecondPaneWidth,
+            _dragCombinedPaneWeight,
+            totalDelta);
+        if (firstWeight is null || secondWeight is null)
+        {
+            return;
+        }
+
+        ViewModel.RightPaneWeight = firstWeight.Value;
+        ViewModel.ThirdPaneWeight = secondWeight.Value;
+    }
+
+    private static (double? First, double? Second) ComputePairWeights(
+        double startFirstWidth,
+        double startSecondWidth,
+        double combinedWeight,
+        double totalDelta)
+    {
+        var totalWidth = startFirstWidth + startSecondWidth;
+        if (totalWidth < MainViewModel.MinExplorerPaneWidth * 2 || combinedWeight <= 0)
+        {
+            return (null, null);
+        }
+
+        var nextFirst = Math.Clamp(
+            startFirstWidth + totalDelta,
+            MainViewModel.MinExplorerPaneWidth,
+            totalWidth - MainViewModel.MinExplorerPaneWidth);
+        var nextSecond = totalWidth - nextFirst;
+        return (
+            combinedWeight * (nextFirst / totalWidth),
+            combinedWeight * (nextSecond / totalWidth));
+    }
+
     private async void OnPaneResizeCompleted(object? sender, EventArgs e)
     {
         await ViewModel.SaveSettingsAsync();
@@ -206,6 +300,7 @@ public sealed partial class MainWindow : Window
     private void WirePaneEvents(ExplorerPaneControl paneControl)
     {
         paneControl.PaneActivated += (_, pane) => ViewModel.SetActivePane(pane);
+        paneControl.ClosePaneRequested += async (_, pane) => await ViewModel.ClosePaneAsync(pane);
         paneControl.SelectionOrNavigationChanged += (_, _) => ViewModel.UpdateStatusFromActivePane();
         paneControl.OpenItemRequested += async (_, item) => await HandleOpenItemAsync(paneControl, item);
         paneControl.RunAsAdminRequested += (_, path) => HandleRunAsAdmin(path);

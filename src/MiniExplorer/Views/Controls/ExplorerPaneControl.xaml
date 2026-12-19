@@ -22,18 +22,24 @@
             </Grid.RowDefinitions>
 
             <!-- Compact Multi-Tab Strip -->
-            <TabView
-                x:Name="PaneTabView"
-                Grid.Row="0"
-                TabWidthMode="SizeToContent"
-                CanReorderTabs="True"
-                CanDragTabs="False"
-                IsAddTabButtonVisible="True"
-                AddTabButtonClick="OnAddTabButtonClick"
-                TabCloseRequested="OnTabCloseRequested"
-                SelectionChanged="OnTabSelectionChanged"
-                TabItemsSource="{x:Bind Pane.Tabs, Mode=OneWay}"
-                SelectedItem="{x:Bind Pane.SelectedTab, Mode=TwoWay}">
+            <Grid Grid.Row="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TabView
+                    x:Name="PaneTabView"
+                    Grid.Column="0"
+                    TabWidthMode="SizeToContent"
+                    CanReorderTabs="True"
+                    CanDragTabs="False"
+                    IsAddTabButtonVisible="True"
+                    AddTabButtonClick="OnAddTabButtonClick"
+                    TabCloseRequested="OnTabCloseRequested"
+                    SelectionChanged="OnTabSelectionChanged"
+                    TabItemsSource="{x:Bind Pane.Tabs, Mode=OneWay}"
+                    SelectedItem="{x:Bind Pane.SelectedTab, Mode=TwoWay}">
                 <TabView.TabItemTemplate>
                     <DataTemplate x:DataType="vm:ExplorerTabViewModel">
                         <TabViewItem
@@ -90,7 +96,23 @@
                         </TabViewItem>
                     </DataTemplate>
                 </TabView.TabItemTemplate>
-            </TabView>
+                </TabView>
+
+                <Button
+                    x:Name="ClosePaneButton"
+                    x:Uid="Pane_Close"
+                    Grid.Column="1"
+                    Visibility="{x:Bind IsMultiPaneActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+                    AutomationProperties.Name="關閉此窗格"
+                    Style="{StaticResource CompactIconButtonStyle}"
+                    Width="28"
+                    Height="28"
+                    Margin="0,0,4,0"
+                    VerticalAlignment="Center"
+                    Click="OnClosePaneClick">
+                    <FontIcon Glyph="&#xE711;" FontSize="11" />
+                </Button>
+            </Grid>
 
             <!-- Compact Navigation, Address & Filter Bar -->
             <Grid

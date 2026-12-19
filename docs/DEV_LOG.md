@@ -4,6 +4,37 @@
 
 ---
 
+## 2026-12-19 - v1.4.11
+
+### 目標
+1. 多窗格模式下支援拖曳動態調整每個窗格大小並持久化比例。
+2. 多窗格模式下在每個窗格右上角提供關閉（`×`）按鈕直接關閉該窗格。
+3. 移除視窗窗格間可拖曳區域的垂直線。
+
+### 變更
+- `Views/Controls/ResizeGrip.cs`：新增 `ShowIndicatorLine` `DependencyProperty`（預設 `true`，維持欄位標題拖曳線顯示），設為 `false` 時隱藏垂直指示線但保留調整游標與拖曳功能。
+- `Models/AppSettings.cs`：新增 `LeftPaneWeight`、`RightPaneWeight`、`ThirdPaneWeight`（預設 `1.0`）儲存各窗格比例。
+- `ViewModels/ExplorerPaneViewModel.cs`：新增 `SwapStateWith` 供關閉左／中窗格時保留其餘窗格狀態與頁籤。
+- `ViewModels/MainViewModel.cs`：
+  - 新增 `LeftPaneWeight`／`RightPaneWeight`／`ThirdPaneWeight` 屬性與 `NormalizePaneWeight`。
+  - 新增 `ClosePaneAsync` 處理 2／3 窗格下關閉任意窗格（同步移轉窗格內容、權重與焦點）。
+- `Views/MainWindow.xaml` 與 `MainWindow.xaml.cs`：
+  - 新增 `LeftPaneColumn`、`LeftRightResizeGripColumn`／`LeftRightResizeGrip`、`RightThirdResizeGripColumn`／`RightThirdResizeGrip` 並更新 `BannerContainer` `ColumnSpan` 為 5。
+  - 所有窗格間 `ResizeGrip` 設為 `ShowIndicatorLine="False"`。
+  - 實作相鄰窗格拖曳比例調整並於放開時存檔；綁定 `ClosePaneRequested`。
+- `Views/Controls/ExplorerPaneControl.xaml` 與 `ExplorerPaneControl.xaml.cs`：
+  - 於頁籤列右側（多窗格模式才顯示）新增 `ClosePaneButton`（`×`）與 `ClosePaneRequested` 事件。
+- `Strings/zh-Hant/Resources.resw`：新增 `Pane_Close.ToolTipService.ToolTip`。
+- 版本更新至 `1.4.11`。
+
+### 問題與解法
+- 無。
+
+### 待辦／已知限制
+- 僅支援 Windows 11 x64（不支援 ARM64）。
+
+---
+
 ## 2026-12-19 - v1.4.10
 
 ### 目標

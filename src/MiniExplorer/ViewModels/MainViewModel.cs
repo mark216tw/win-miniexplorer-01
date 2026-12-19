@@ -20,6 +20,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public const double MaxSidebarWidth = 480;
     public const double MinPreviewPaneWidth = 180;
     public const double MaxPreviewPaneWidth = 640;
+    public const double MinExplorerPaneWidth = 120;
+    public const double MinPaneWeight = 0.1;
+    public const double MaxPaneWeight = 20.0;
     public static readonly TimeSpan DefaultBannerAutoHideDelay = TimeSpan.FromSeconds(3);
 
     private AppSettings _settings = new();
@@ -107,6 +110,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial double PreviewPaneWidth { get; set; } = 280;
+
+    [ObservableProperty]
+    public partial double LeftPaneWeight { get; set; } = 1.0;
+
+    [ObservableProperty]
+    public partial double RightPaneWeight { get; set; } = 1.0;
+
+    [ObservableProperty]
+    public partial double ThirdPaneWeight { get; set; } = 1.0;
 
     [ObservableProperty]
     public partial bool ShowHiddenFiles { get; set; }
@@ -226,6 +238,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsPreviewPaneVisible = settings.IsPreviewPaneVisible;
         SidebarWidth = Math.Clamp(settings.SidebarWidth, MinSidebarWidth, MaxSidebarWidth);
         PreviewPaneWidth = Math.Clamp(settings.PreviewPaneWidth, MinPreviewPaneWidth, MaxPreviewPaneWidth);
+        LeftPaneWeight = NormalizePaneWeight(settings.LeftPaneWeight);
+        RightPaneWeight = NormalizePaneWeight(settings.RightPaneWeight);
+        ThirdPaneWeight = NormalizePaneWeight(settings.ThirdPaneWeight);
         ColumnLayout.LoadFrom(settings.ColumnWidths);
         ShowHiddenFiles = settings.ShowHiddenFiles;
         CurrentViewMode = settings.DefaultViewMode;
@@ -300,6 +315,99 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(InactivePane));
+        await SaveSettingsAsync();
+    }
+
+    public static double NormalizePaneWeight(double weight)
+    {
+        if (double.IsNaN(weight) || double.IsInfinity(weight) || weight <= 0)
+        {
+            return 1.0;
+        }
+
+        return Math.Clamp(weight, MinPaneWeight, MaxPaneWeight);
+    }
+
+    public async Task ClosePaneAsync(ExplorerPaneViewModel pane)
+    {
+        var currentCount = PaneLayout.Normalize(PaneCount);
+        if (currentCount <= PaneLayout.MinPaneCount)
+        {
+            return;
+        }
+
+        if (ReferenceEquals(pane, ThirdPane))
+        {
+            if (currentCount < 3)
+            {
+                return;
+            }
+
+            if (ReferenceEquals(ActivePane, ThirdPane))
+            {
+                SetActivePane(RightPane);
+            }
+        }
+        else if (ReferenceEquals(pane, RightPane))
+        {
+            if (currentCount == 3)
+            {
+                RightPane.SwapStateWith(ThirdPane);
+                (RightPaneWeight, ThirdPaneWeight) = (ThirdPaneWeight, 1.0);
+                if (ReferenceEquals(ActivePane, ThirdPane))
+                {
+                    SetActivePane(RightPane);
+                }
+            }
+            else if (ReferenceEquals(ActivePane, RightPane))
+            {
+                SetActivePane(LeftPane);
+            }
+        }
+        else if (ReferenceEquals(pane, LeftPane))
+        {
+            if (currentCount == 3)
+            {
+                var wasRightActive = ReferenceEquals(ActivePane, RightPane);
+                var wasThirdActive = ReferenceEquals(ActivePane, ThirdPane);
+                var wasLeftActive = ReferenceEquals(ActivePane, LeftPane);
+
+                LeftPane.SwapStateWith(RightPane);
+                RightPane.SwapStateWith(ThirdPane);
+                (LeftPaneWeight, RightPaneWeight, ThirdPaneWeight) = (RightPaneWeight, ThirdPaneWeight, 1.0);
+
+                if (wasThirdActive)
+                {
+                    SetActivePane(RightPane);
+                }
+                else if (wasRightActive || wasLeftActive)
+                {
+                    SetActivePane(LeftPane);
+                }
+            }
+            else
+            {
+                LeftPane.SwapStateWith(RightPane);
+                (LeftPaneWeight, RightPaneWeight) = (RightPaneWeight, 1.0);
+                SetActivePane(LeftPane);
+            }
+        }
+        else
+        {
+            return;
+        }
+
+        PaneCount = currentCount - 1;
+        if (PaneCount == PaneLayout.MinPaneCount)
+        {
+            LeftPaneWeight = 1.0;
+            RightPaneWeight = 1.0;
+            ThirdPaneWeight = 1.0;
+            SetActivePane(LeftPane);
+        }
+
+        OnPropertyChanged(nameof(InactivePane));
+        UpdateStatusFromActivePane();
         await SaveSettingsAsync();
     }
 
@@ -606,6 +714,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settings.IsPreviewPaneVisible = IsPreviewPaneVisible;
         _settings.SidebarWidth = Math.Clamp(SidebarWidth, MinSidebarWidth, MaxSidebarWidth);
         _settings.PreviewPaneWidth = Math.Clamp(PreviewPaneWidth, MinPreviewPaneWidth, MaxPreviewPaneWidth);
+        _settings.LeftPaneWeight = NormalizePaneWeight(LeftPaneWeight);
+        _settings.RightPaneWeight = NormalizePaneWeight(RightPaneWeight);
+        _settings.ThirdPaneWeight = NormalizePaneWeight(ThirdPaneWeight);
         _settings.ColumnWidths = ColumnLayout.Export();
         _settings.Bookmarks = BookmarksBar.Bookmarks.ToList();
         _settings.DirectorySortPreferences = _directorySortService.Export();

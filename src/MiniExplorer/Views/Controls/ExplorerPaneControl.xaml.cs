@@ -89,6 +89,7 @@ public sealed partial class ExplorerPaneControl : UserControl
     }
 
     public event EventHandler<ExplorerPaneViewModel>? PaneActivated;
+    public event EventHandler<ExplorerPaneViewModel>? ClosePaneRequested;
     public event EventHandler? SelectionOrNavigationChanged;
     public event EventHandler<FileSystemItem>? OpenItemRequested;
     public event EventHandler<string>? RunAsAdminRequested;
@@ -218,6 +219,14 @@ public sealed partial class ExplorerPaneControl : UserControl
         {
             newLayout.ColumnOrderChanged += control.OnColumnOrderChanged;
             control.ApplyColumnOrder();
+        }
+    }
+
+    private void OnClosePaneClick(object sender, RoutedEventArgs e)
+    {
+        if (Pane is not null)
+        {
+            ClosePaneRequested?.Invoke(this, Pane);
         }
     }
 

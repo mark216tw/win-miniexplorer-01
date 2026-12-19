@@ -14,6 +14,12 @@ public sealed class AppSettings
 
     public double PreviewPaneWidth { get; set; } = 280;
 
+    public double LeftPaneWeight { get; set; } = 1.0;
+
+    public double RightPaneWeight { get; set; } = 1.0;
+
+    public double ThirdPaneWeight { get; set; } = 1.0;
+
     public ColumnWidthsSettings ColumnWidths { get; set; } = new();
 
     public int PaneCount { get; set; }

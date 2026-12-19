@@ -188,7 +188,7 @@ ExplorerTabViewModel.LoadDirectoryInternalAsync(current, isSilentRefresh: true)
 
 - `DisplayMode`、`ThemePreset`
 - `WindowState`（X、Y、Width、Height、IsMaximized）
-- `SidebarWidth`、`PreviewPaneWidth`、`ColumnWidths`（含 `ColumnOrder`、`HiddenColumns`）
+- `SidebarWidth`、`PreviewPaneWidth`、`LeftPaneWeight`／`RightPaneWeight`／`ThirdPaneWeight`、`ColumnWidths`（含 `ColumnOrder`、`HiddenColumns`）
 - `PaneCount`（1～3）、`IsDualPaneEnabled`（舊版相容）、`IsPreviewPaneVisible`、`ShowHiddenFiles`、`DefaultViewMode`
 - `LeftPaneTabs`／`RightPaneTabs`／`ThirdPaneTabs`（`TabSessionState`）與作用中索引
 - `Bookmarks`（`BookmarkItem`）
