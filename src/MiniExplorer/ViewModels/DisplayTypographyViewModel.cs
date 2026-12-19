@@ -25,15 +25,15 @@ public sealed partial class DisplayTypographyViewModel : ObservableObject
 
     public double ThumbnailFontSize => Math.Max(9, BodyFontSize - 2);
 
-    public double RowHeight => Math.Max(24, Math.Round(28 + (BodyFontSize - DefaultFontSize) * 2));
+    public double RowHeight => Math.Max(20, Math.Round(24 + (BodyFontSize - DefaultFontSize) * 2));
 
     public double InputHeight => Math.Max(26, Math.Round(28 + (BodyFontSize - DefaultFontSize) * 2));
 
     public double ListIconSize => Math.Clamp(Math.Round(16 + Math.Max(0, BodyFontSize - DefaultFontSize) * 0.8), 16, 24);
 
-    public double ThumbnailTileWidth => Math.Max(88, Math.Round(88 + Math.Max(0, BodyFontSize - DefaultFontSize) * 3));
+    public double ThumbnailTileWidth => Math.Max(82, Math.Round(82 + Math.Max(0, BodyFontSize - DefaultFontSize) * 3));
 
-    public double ThumbnailTileHeight => Math.Max(88, Math.Round(88 + Math.Max(0, BodyFontSize - DefaultFontSize) * 4));
+    public double ThumbnailTileHeight => Math.Max(84, Math.Round(84 + Math.Max(0, BodyFontSize - DefaultFontSize) * 4));
 
     public static double Normalize(double value)
     {

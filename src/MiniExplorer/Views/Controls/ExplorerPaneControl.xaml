@@ -221,7 +221,7 @@
             <Border
                 x:Name="DetailsHeaderGrid"
                 Grid.Row="2"
-                Padding="8,2"
+                Padding="8,1"
                 Background="{ThemeResource AppCardBackgroundBrush}"
                 BorderBrush="{ThemeResource AppBorderBrush}"
                 BorderThickness="0,0,0,1"
@@ -344,6 +344,7 @@
 
             <!-- File List / Grid Area -->
             <Grid
+                x:Name="FileListArea"
                 Grid.Row="3"
                 AllowDrop="True"
                 DragOver="OnAreaDragOver"
@@ -381,7 +382,7 @@
                                         Grid.Column="0"
                                         Width="{Binding ListIconSize, Source={StaticResource SharedTypography}}"
                                         Height="{Binding ListIconSize, Source={StaticResource SharedTypography}}"
-                                        Margin="0,0,6,0"
+                                        Margin="0,0,5,0"
                                         HorizontalAlignment="Left"
                                         VerticalAlignment="Center">
                                         <FontIcon
@@ -436,7 +437,7 @@
                 <GridView
                     x:Name="ThumbnailsGridView"
                     Visibility="Collapsed"
-                    Padding="4"
+                    Padding="2"
                     SelectionMode="Extended"
                     CanDragItems="True"
                     ItemContainerStyle="{StaticResource CompactGridViewItemStyle}"
@@ -450,8 +451,8 @@
                             <StackPanel
                                 Width="{Binding ThumbnailTileWidth, Source={StaticResource SharedTypography}}"
                                 Height="{Binding ThumbnailTileHeight, Source={StaticResource SharedTypography}}"
-                                Padding="4"
-                                Spacing="4"
+                                Padding="3"
+                                Spacing="2"
                                 HorizontalAlignment="Center"
                                 Opacity="{x:Bind ItemOpacity, Mode=OneWay}">
                                 <Grid Width="48" Height="48" HorizontalAlignment="Center">
@@ -479,6 +480,25 @@
                         </DataTemplate>
                     </GridView.ItemTemplate>
                 </GridView>
+
+                <!-- Drag-to-Select Marquee Overlay -->
+                <Canvas
+                    x:Name="SelectionMarqueeCanvas"
+                    IsHitTestVisible="False">
+                    <Grid
+                        x:Name="SelectionMarqueeBox"
+                        Visibility="Collapsed"
+                        IsHitTestVisible="False">
+                        <Border
+                            Background="{ThemeResource AppAccentBrush}"
+                            Opacity="0.18"
+                            CornerRadius="2" />
+                        <Border
+                            BorderBrush="{ThemeResource AppAccentBrush}"
+                            BorderThickness="1"
+                            CornerRadius="2" />
+                    </Grid>
+                </Canvas>
 
                 <!-- Loading indicator -->
                 <ProgressRing

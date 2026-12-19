@@ -205,7 +205,7 @@ ExplorerTabViewModel.LoadDirectoryInternalAsync(current, isSilentRefresh: true)
   文字、滑鼠移入等筆刷。
 - `ThemeService.ApplyTheme` 動態替換合併字典，並以「先切相反主題再切目標主題」
   強制 WinUI 重新評估 `ThemeResource`。
-- 共用尺寸與樣式集中於 `Styles/CommonStyles.xaml`（4 DIP 格線、28 DIP 列高、圓角）。
+- 共用尺寸與樣式集中於 `Styles/CommonStyles.xaml`（4 DIP 格線、24 DIP 列高、圓角）。
 
 ## 9. 錯誤處理與記錄
 

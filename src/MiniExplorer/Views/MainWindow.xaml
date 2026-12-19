@@ -311,7 +311,7 @@
                                                 </MenuFlyoutItem>
                                             </MenuFlyout>
                                         </TreeViewItem.ContextFlyout>
-                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                                             <FontIcon Glyph="{x:Bind Glyph}" FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}" Foreground="{ThemeResource AppAccentBrush}" />
                                             <TextBlock Text="{x:Bind Name}" Style="{StaticResource CompactBodyTextStyle}" FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}" />
                                         </StackPanel>
@@ -368,7 +368,7 @@
                                                 </MenuFlyoutItem>
                                             </MenuFlyout>
                                         </TreeViewItem.ContextFlyout>
-                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                                             <FontIcon Glyph="{x:Bind Glyph}" FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}" Foreground="{ThemeResource AppAccentBrush}" />
                                             <TextBlock Text="{x:Bind Name}" Style="{StaticResource CompactBodyTextStyle}" FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}" />
                                         </StackPanel>

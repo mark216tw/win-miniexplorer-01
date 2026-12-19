@@ -4,6 +4,52 @@
 
 ---
 
+## 2026-12-19 - v1.4.13
+
+### 目標
+將目錄與檔案清單（詳細資料、縮圖檢視與左側資料夾樹）的排列調整得更緊密，提升同畫面顯示密度。
+
+### 變更
+- `ViewModels/DisplayTypographyViewModel.cs`：`RowHeight` 基準由 `28` 降為 `24`（下限 `20`），縮圖格尺寸由 `88×88` 調整為 `82×84`。
+- `Styles/CommonStyles.xaml`：
+  - `CompactRowHeight` 調整為 `24`。
+  - `CompactListViewItemStyle` 的 `MinHeight` 降為 `20`、`Margin` 由 `0,1` 改為 `0`；`CompactTreeViewItemStyle` 的 `MinHeight` 降為 `20`。
+  - `CompactGridViewItemStyle` 的 `Margin` 由 `2` 降為 `1`；`CompactColumnHeaderButtonStyle` 壓縮為 `MinHeight="22"`、`Padding="4,1"`。
+- `Views/Controls/ExplorerPaneControl.xaml`：微調欄位標題列上下內距、名稱欄圖示間距與縮圖檢視格內距／間距。
+- `Views/MainWindow.xaml`：微調資料夾樹圖示與名稱間距（`6` → `5`）。
+- `tests/MiniExplorer.Tests/ViewModels/DisplayTypographyViewModelTests.cs`：同步更新預設列高與縮圖尺寸斷言。
+- 版本更新至 `1.4.13`。
+
+### 問題與解法
+- 維持 `ListViewItem` 與 `DataTemplate` 左側各 `4 DIP`（合計 `8 DIP`）內距，確保與欄位標題列及框選右緣計算（`leftContentOffset = 8.0`）完全對齊。
+
+### 待辦／已知限制
+- 僅支援 Windows 11 x64（不支援 ARM64）。
+
+---
+
+## 2026-12-19 - v1.4.12
+
+### 目標
+提供按住滑鼠左鍵拖曳框選（滑過目錄或檔案時自動選取）功能，支援詳細資料與縮圖兩種檢視。
+
+### 變更
+- `Views/Controls/ExplorerPaneControl.xaml`：於檔案清單區域加入 `SelectionMarqueeCanvas` 與 `SelectionMarqueeBox`（跟隨主題 `AppAccentBrush`，不攔截滑鼠事件）。
+- `Views/Controls/ExplorerPaneControl.xaml.cs`：
+  - 新增空白處按住滑鼠左鍵拖曳框選（`OnFileListAreaPointerPressed`／`Moved`／`Released`／`CaptureLost`），同時保留既有項目 `CanDragItems="True"` 拖放功能。
+  - 支援內容座標系命中測試與容器邊界快取、邊緣自動捲動（`DispatcherQueueTimer`）、`Ctrl` 切換選取與 `Shift` 累加選取。
+  - 框選放開後抑制下一次 `Tapped` 以免誤清選取；切換檢視／重設資料／卸載時自動清理框選狀態。
+  - 修正 `IsRightOfLastColumn` 只加總目前可見欄位寬度，確保隱藏欄位後右側空白處可正確觸發框選。
+- 版本更新至 `1.4.12`。
+
+### 問題與解法
+- `ListView`／`GridView` 的 `CanDragItems="True"` 會在項目上啟動檔案拖放；框選限定於空白處與最後可見欄位右側起始，避免與檔案拖放衝突。
+
+### 待辦／已知限制
+- 僅支援 Windows 11 x64（不支援 ARM64）。
+
+---
+
 ## 2026-12-19 - v1.4.11
 
 ### 目標

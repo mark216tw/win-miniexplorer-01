@@ -14,11 +14,11 @@ public sealed class DisplayTypographyViewModelTests
         Assert.Equal(12, vm.CaptionFontSize);
         Assert.Equal(14, vm.TitleFontSize);
         Assert.Equal(11, vm.ThumbnailFontSize);
-        Assert.Equal(28, vm.RowHeight);
+        Assert.Equal(24, vm.RowHeight);
         Assert.Equal(28, vm.InputHeight);
         Assert.Equal(16, vm.ListIconSize);
-        Assert.Equal(88, vm.ThumbnailTileWidth);
-        Assert.Equal(88, vm.ThumbnailTileHeight);
+        Assert.Equal(82, vm.ThumbnailTileWidth);
+        Assert.Equal(84, vm.ThumbnailTileHeight);
     }
 
     [Theory]
@@ -55,11 +55,11 @@ public sealed class DisplayTypographyViewModelTests
         Assert.Equal(17, vm.CaptionFontSize);
         Assert.Equal(19, vm.TitleFontSize);
         Assert.Equal(16, vm.ThumbnailFontSize);
-        Assert.Equal(38, vm.RowHeight);
+        Assert.Equal(34, vm.RowHeight);
         Assert.Equal(38, vm.InputHeight);
         Assert.Equal(20, vm.ListIconSize);
-        Assert.True(vm.ThumbnailTileWidth > 88);
-        Assert.True(vm.ThumbnailTileHeight > 88);
+        Assert.True(vm.ThumbnailTileWidth > 82);
+        Assert.True(vm.ThumbnailTileHeight > 84);
 
         Assert.Contains(nameof(DisplayTypographyViewModel.BodyFontSize), changed);
         Assert.Contains(nameof(DisplayTypographyViewModel.CaptionFontSize), changed);
@@ -75,7 +75,7 @@ public sealed class DisplayTypographyViewModelTests
 
         vm.Step(-10);
         Assert.Equal(DisplayTypographyViewModel.MinFontSize, vm.BodyFontSize);
-        Assert.Equal(24, vm.RowHeight);
+        Assert.Equal(20, vm.RowHeight);
 
         vm.Step(50);
         Assert.Equal(DisplayTypographyViewModel.MaxFontSize, vm.BodyFontSize);
