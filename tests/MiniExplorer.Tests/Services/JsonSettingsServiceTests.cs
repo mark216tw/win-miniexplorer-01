@@ -26,6 +26,7 @@ public sealed class JsonSettingsServiceTests : IDisposable
             DisplayMode = AppDisplayMode.Dark,
             ThemePreset = AppThemePreset.EyeCareYellow,
             DisplayFontSize = 16,
+            PaneCount = 3,
             IsDualPaneEnabled = true,
             IsPreviewPaneVisible = true,
             ShowHiddenFiles = true,
@@ -39,6 +40,8 @@ public sealed class JsonSettingsServiceTests : IDisposable
                 SizeWidth = 96
             },
             WindowState = new WindowStateSettings { X = 100, Y = 80, Width = 1400, Height = 900, IsMaximized = false },
+            ThirdPaneTabs = [new TabSessionState { Path = @"C:\Third", IsLocked = true }],
+            ThirdActiveTabIndex = 0,
             Bookmarks = [new BookmarkItem { Name = "Work", Path = @"C:\Work" }],
             DirectorySortPreferences = new Dictionary<string, DirectorySortPreference>
             {
@@ -57,7 +60,9 @@ public sealed class JsonSettingsServiceTests : IDisposable
         Assert.Equal(AppDisplayMode.Dark, loaded.DisplayMode);
         Assert.Equal(AppThemePreset.EyeCareYellow, loaded.ThemePreset);
         Assert.Equal(16, loaded.DisplayFontSize);
+        Assert.Equal(3, loaded.PaneCount);
         Assert.True(loaded.IsDualPaneEnabled);
+        Assert.Equal(3, loaded.ResolvePaneCount());
         Assert.True(loaded.IsPreviewPaneVisible);
         Assert.True(loaded.ShowHiddenFiles);
         Assert.Equal(248, loaded.SidebarWidth);
@@ -67,6 +72,9 @@ public sealed class JsonSettingsServiceTests : IDisposable
         Assert.Equal(120, loaded.ColumnWidths.TypeWidth);
         Assert.Equal(96, loaded.ColumnWidths.SizeWidth);
         Assert.Equal(1400, loaded.WindowState.Width);
+        Assert.Single(loaded.ThirdPaneTabs);
+        Assert.Equal(@"C:\Third", loaded.ThirdPaneTabs[0].Path);
+        Assert.True(loaded.ThirdPaneTabs[0].IsLocked);
         Assert.Single(loaded.Bookmarks);
         Assert.Equal("Work", loaded.Bookmarks[0].Name);
         Assert.True(loaded.DirectorySortPreferences.TryGetValue(@"C:\Work", out var workSort));
@@ -82,6 +90,20 @@ public sealed class JsonSettingsServiceTests : IDisposable
         var loadedSync = await service.LoadAsync();
         Assert.Equal(210, loadedSync.SidebarWidth);
         Assert.Equal(AppThemePreset.MidnightIndigo, loadedSync.ThemePreset);
+    }
+
+    [Fact]
+    public async Task LoadAsync_LegacyDualPaneSetting_MigratesToTwoPanes()
+    {
+        var filePath = Path.Combine(_tempDir, "settings.json");
+        await File.WriteAllTextAsync(filePath, """{"isDualPaneEnabled":true}""");
+
+        var service = new JsonSettingsService(NullLogger<JsonSettingsService>.Instance, filePath);
+        var loaded = await service.LoadAsync();
+
+        Assert.Equal(0, loaded.PaneCount);
+        Assert.True(loaded.IsDualPaneEnabled);
+        Assert.Equal(2, loaded.ResolvePaneCount());
     }
 
     [Fact]

@@ -16,16 +16,12 @@
   <data name="Toolbar_NewTab.ToolTipService.ToolTip" xml:space="preserve"><value>新增頁籤 (Ctrl+T)</value></data>
   <data name="Toolbar_ReopenTab.ToolTipService.ToolTip" xml:space="preserve"><value>重新開啟剛關閉的頁籤 (Ctrl+Shift+T)</value></data>
   <data name="Toolbar_PinBookmark.ToolTipService.ToolTip" xml:space="preserve"><value>將目前資料夾加入書籤列</value></data>
-  <data name="Toolbar_ImportBookmarks.Text" xml:space="preserve"><value>匯入書籤 (JSON)</value></data>
-  <data name="Toolbar_ExportBookmarks.Text" xml:space="preserve"><value>匯出書籤 (JSON)</value></data>
-  <data name="Toolbar_SystemContextMenuSettings.Text" xml:space="preserve"><value>右鍵選單系統選項設定</value></data>
-  <data name="Toolbar_About.Text" xml:space="preserve"><value>關於 mini檔案總管</value></data>
-  <data name="Toolbar_DualPane.ToolTipService.ToolTip" xml:space="preserve"><value>切換雙窗格模式 (F3)</value></data>
+  <data name="Toolbar_ImportBookmarks.ToolTipService.ToolTip" xml:space="preserve"><value>匯入書籤 (JSON)</value></data>
+  <data name="Toolbar_ExportBookmarks.ToolTipService.ToolTip" xml:space="preserve"><value>匯出書籤 (JSON)</value></data>
   <data name="Toolbar_PreviewPane.ToolTipService.ToolTip" xml:space="preserve"><value>切換右側預覽窗格 (Alt+P)</value></data>
   <data name="Toolbar_ViewMode.ToolTipService.ToolTip" xml:space="preserve"><value>切換詳細資料／縮圖檢視</value></data>
   <data name="Toolbar_HiddenFiles.ToolTipService.ToolTip" xml:space="preserve"><value>顯示隱藏檔</value></data>
-  <data name="Toolbar_Settings.ToolTipService.ToolTip" xml:space="preserve"><value>設定與主題</value></data>
-  <data name="Toolbar_More.ToolTipService.ToolTip" xml:space="preserve"><value>更多選項</value></data>
+  <data name="Toolbar_Settings.ToolTipService.ToolTip" xml:space="preserve"><value>偏好設定</value></data>
   <data name="Nav_Back.ToolTipService.ToolTip" xml:space="preserve"><value>上一頁 (Alt+Left)</value></data>
   <data name="Nav_Forward.ToolTipService.ToolTip" xml:space="preserve"><value>下一頁 (Alt+Right)</value></data>
   <data name="Nav_Up.ToolTipService.ToolTip" xml:space="preserve"><value>上一層 (Alt+Up)</value></data>
@@ -41,7 +37,7 @@
   <data name="PreviewHeader.Text" xml:space="preserve"><value>預覽</value></data>
   <data name="PreviewEmptyText.Text" xml:space="preserve"><value>選取檔案以檢視預覽與詳細資訊</value></data>
   <data name="PreviewUnsupportedText.Text" xml:space="preserve"><value>此檔案類型不支援即時預覽</value></data>
-  <data name="Settings_Title" xml:space="preserve"><value>設定與外觀</value></data>
+  <data name="Settings_Title" xml:space="preserve"><value>偏好設定</value></data>
   <data name="Settings_DisplayMode.Text" xml:space="preserve"><value>顯示模式</value></data>
   <data name="Settings_ThemePreset.Text" xml:space="preserve"><value>主題色彩</value></data>
   <data name="Settings_DisplayFontSize.Text" xml:space="preserve"><value>顯示字型大小</value></data>

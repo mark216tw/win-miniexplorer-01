@@ -23,11 +23,11 @@ public sealed partial class ExplorerPaneControl : UserControl
         typeof(ExplorerPaneControl),
         new PropertyMetadata(null, OnPaneChanged));
 
-    public static readonly DependencyProperty IsDualPaneActiveProperty = DependencyProperty.Register(
-        nameof(IsDualPaneActive),
+    public static readonly DependencyProperty IsMultiPaneActiveProperty = DependencyProperty.Register(
+        nameof(IsMultiPaneActive),
         typeof(bool),
         typeof(ExplorerPaneControl),
-        new PropertyMetadata(false, OnDualPaneActiveChanged));
+        new PropertyMetadata(false, OnMultiPaneActiveChanged));
 
     public static readonly DependencyProperty ColumnLayoutProperty = DependencyProperty.Register(
         nameof(ColumnLayout),
@@ -61,10 +61,10 @@ public sealed partial class ExplorerPaneControl : UserControl
         set => SetValue(PaneProperty, value);
     }
 
-    public bool IsDualPaneActive
+    public bool IsMultiPaneActive
     {
-        get => (bool)GetValue(IsDualPaneActiveProperty);
-        set => SetValue(IsDualPaneActiveProperty, value);
+        get => (bool)GetValue(IsMultiPaneActiveProperty);
+        set => SetValue(IsMultiPaneActiveProperty, value);
     }
 
     public ColumnLayoutViewModel? ColumnLayout
@@ -186,7 +186,7 @@ public sealed partial class ExplorerPaneControl : UserControl
         }
     }
 
-    private static void OnDualPaneActiveChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    private static void OnMultiPaneActiveChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         ((ExplorerPaneControl)d).UpdateActiveBorder();
     }
@@ -289,7 +289,7 @@ public sealed partial class ExplorerPaneControl : UserControl
 
     private void UpdateActiveBorder()
     {
-        var highlight = IsDualPaneActive && Pane?.IsActive == true;
+        var highlight = IsMultiPaneActive && Pane?.IsActive == true;
         var brushKey = highlight ? "AppActivePaneBorderBrush" : "AppBorderBrush";
         var brush = GetThemeBrush(brushKey);
         if (brush is not null)
@@ -878,7 +878,7 @@ public sealed partial class ExplorerPaneControl : UserControl
                 openNewTab.Click += (_, _) => OpenInNewTabRequested?.Invoke(this, primary.FullPath);
                 flyout.Items.Add(openNewTab);
 
-                if (IsDualPaneActive)
+                if (IsMultiPaneActive)
                 {
                     var openOtherPane = new MenuFlyoutItem { Text = "在另一窗格開啟", Icon = new FontIcon { Glyph = "\uF57C" } };
                     openOtherPane.Click += (_, _) => OpenInOtherPaneRequested?.Invoke(this, primary.FullPath);
@@ -924,7 +924,7 @@ public sealed partial class ExplorerPaneControl : UserControl
             moveToFolder.Click += (_, _) => MoveToFolderRequested?.Invoke(this, selected);
             flyout.Items.Add(moveToFolder);
 
-            if (IsDualPaneActive)
+            if (IsMultiPaneActive)
             {
                 var copyOther = new MenuFlyoutItem { Text = "複製到另一窗格", Icon = new FontIcon { Glyph = "\uE8C8" } };
                 copyOther.Click += (_, _) => CopyToOtherPaneRequested?.Invoke(this, selected);

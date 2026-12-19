@@ -50,18 +50,13 @@
             Background="{ThemeResource AppCardBackgroundBrush}"
             BorderBrush="{ThemeResource AppBorderBrush}"
             BorderThickness="0,1,0,1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="2">
                 <Button
                     x:Uid="Toolbar_NewTab"
                     AutomationProperties.Name="新增頁籤"
                     Style="{StaticResource CompactIconButtonStyle}"
                     Click="OnNewTabClick">
-                    <FontIcon Glyph="&#xE710;" FontSize="14" />
+                    <FontIcon Glyph="&#xE710;" FontSize="16" />
                 </Button>
                 <Button
                     x:Uid="Toolbar_ReopenTab"
@@ -69,25 +64,31 @@
                     Style="{StaticResource CompactIconButtonStyle}"
                     IsEnabled="{x:Bind ViewModel.ActivePane.CanReopenClosedTab, Mode=OneWay}"
                     Click="OnReopenTabClick">
-                    <FontIcon Glyph="&#xE7A7;" FontSize="14" />
+                    <FontIcon Glyph="&#xE7A7;" FontSize="16" />
                 </Button>
 
                 <AppBarSeparator Margin="2,0" />
 
-                <ToggleButton
-                    x:Uid="Toolbar_DualPane"
-                    AutomationProperties.Name="切換雙窗格"
-                    Style="{StaticResource CompactToggleButtonStyle}"
-                    IsChecked="{x:Bind ViewModel.IsDualPaneEnabled, Mode=OneWay}"
-                    Click="OnToggleDualPaneClick">
-                    <FontIcon Glyph="&#xF57C;" FontSize="14" />
-                </ToggleButton>
+                <Button
+                    AutomationProperties.Name="{x:Bind ViewModel.PaneModeToolTip, Mode=OneWay}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.PaneModeToolTip, Mode=OneWay}"
+                    Style="{StaticResource CompactIconButtonStyle}"
+                    Click="OnCyclePaneCountClick">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <FontIcon Glyph="&#xF57C;" FontSize="16" />
+                        <TextBlock
+                            Text="{x:Bind ViewModel.PaneCount, Mode=OneWay}"
+                            FontSize="11"
+                            FontWeight="SemiBold"
+                            VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
                 <Button
                     x:Uid="Toolbar_ViewMode"
                     AutomationProperties.Name="切換檢視模式"
                     Style="{StaticResource CompactIconButtonStyle}"
                     Click="OnToggleViewModeClick">
-                    <FontIcon Glyph="&#xE8FD;" FontSize="14" />
+                    <FontIcon Glyph="&#xE8FD;" FontSize="16" />
                 </Button>
                 <ToggleButton
                     x:Uid="Toolbar_HiddenFiles"
@@ -95,76 +96,106 @@
                     Style="{StaticResource CompactToggleButtonStyle}"
                     IsChecked="{x:Bind ViewModel.ShowHiddenFiles, Mode=OneWay}"
                     Click="OnToggleHiddenFilesClick">
-                    <FontIcon Glyph="&#xED1A;" FontSize="14" />
+                    <Viewbox Width="16" Height="16">
+                        <Canvas Width="24" Height="24">
+                            <Path
+                                Data="M2.5 12 C5.3 7.2 8.4 5 12 5 C15.6 5 18.7 7.2 21.5 12 C18.7 16.8 15.6 19 12 19 C8.4 19 5.3 16.8 2.5 12 Z"
+                                Stroke="{ThemeResource AppTextPrimaryBrush}"
+                                StrokeThickness="2"
+                                StrokeStartLineCap="Round"
+                                StrokeEndLineCap="Round"
+                                StrokeLineJoin="Round" />
+                            <Ellipse
+                                Canvas.Left="9"
+                                Canvas.Top="9"
+                                Width="6"
+                                Height="6"
+                                Stroke="{ThemeResource AppTextPrimaryBrush}"
+                                StrokeThickness="2" />
+                            <Path
+                                Data="M4.5 4.5 L19.5 19.5"
+                                Stroke="{ThemeResource AppTextPrimaryBrush}"
+                                StrokeThickness="2"
+                                StrokeStartLineCap="Round"
+                                StrokeEndLineCap="Round" />
+                        </Canvas>
+                    </Viewbox>
                 </ToggleButton>
                 <Button
                     x:Uid="Toolbar_PinBookmark"
                     AutomationProperties.Name="加入書籤"
                     Style="{StaticResource CompactIconButtonStyle}"
                     Click="OnPinBookmarkClick">
-                    <FontIcon Glyph="&#xE734;" FontSize="14" />
+                    <FontIcon Glyph="&#xE734;" FontSize="16" />
+                </Button>
+
+                <AppBarSeparator Margin="2,0" />
+
+                <Button
+                    x:Uid="Toolbar_ImportBookmarks"
+                    AutomationProperties.Name="匯入書籤 (JSON)"
+                    Style="{StaticResource CompactIconButtonStyle}"
+                    Click="OnImportBookmarksClick">
+                    <Viewbox Width="16" Height="16">
+                        <Canvas Width="24" Height="24">
+                            <Path
+                                Data="M10 4 H19 A1 1 0 0 1 20 5 V20.5 L15 17.5 L10 20.5 Z"
+                                Stroke="{ThemeResource AppTextPrimaryBrush}"
+                                StrokeThickness="2"
+                                StrokeStartLineCap="Round"
+                                StrokeEndLineCap="Round"
+                                StrokeLineJoin="Round" />
+                            <Path
+                                Data="M2.5 12 H8.5 M5 8.5 L8.5 12 L5 15.5"
+                                Stroke="{ThemeResource AppTextPrimaryBrush}"
+                                StrokeThickness="2"
+                                StrokeStartLineCap="Round"
+                                StrokeEndLineCap="Round"
+                                StrokeLineJoin="Round" />
+                        </Canvas>
+                    </Viewbox>
                 </Button>
                 <Button
-                    x:Uid="Toolbar_More"
-                    AutomationProperties.Name="更多選項"
-                    Style="{StaticResource CompactIconButtonStyle}">
-                    <FontIcon Glyph="&#xE712;" FontSize="14" />
-                    <Button.Flyout>
-                        <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                            <MenuFlyoutItem
-                                x:Uid="Toolbar_ImportBookmarks"
-                                Text="匯入書籤 (JSON)"
-                                Click="OnImportBookmarksClick">
-                                <MenuFlyoutItem.Icon>
-                                    <FontIcon Glyph="&#xE8B5;" />
-                                </MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                            <MenuFlyoutItem
-                                x:Uid="Toolbar_ExportBookmarks"
-                                Text="匯出書籤 (JSON)"
-                                Click="OnExportBookmarksClick">
-                                <MenuFlyoutItem.Icon>
-                                    <FontIcon Glyph="&#xEDE1;" />
-                                </MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                            <MenuFlyoutSeparator />
-                            <MenuFlyoutItem
-                                x:Uid="Toolbar_SystemContextMenuSettings"
-                                Text="右鍵選單系統選項設定"
-                                Click="OnOpenSystemContextMenuSettingsClick">
-                                <MenuFlyoutItem.Icon>
-                                    <FontIcon Glyph="&#xE700;" />
-                                </MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                            <MenuFlyoutSeparator />
-                            <MenuFlyoutItem
-                                x:Uid="Toolbar_About"
-                                Text="關於 mini檔案總管"
-                                Click="OnAboutClick">
-                                <MenuFlyoutItem.Icon>
-                                    <FontIcon Glyph="&#xE946;" />
-                                </MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                        </MenuFlyout>
-                    </Button.Flyout>
+                    x:Uid="Toolbar_ExportBookmarks"
+                    AutomationProperties.Name="匯出書籤 (JSON)"
+                    Style="{StaticResource CompactIconButtonStyle}"
+                    Click="OnExportBookmarksClick">
+                    <Viewbox Width="16" Height="16">
+                        <Canvas Width="24" Height="24">
+                            <Path
+                                Data="M4 4 H13 A1 1 0 0 1 14 5 V20.5 L9 17.5 L4 20.5 Z"
+                                Stroke="{ThemeResource AppTextPrimaryBrush}"
+                                StrokeThickness="2"
+                                StrokeStartLineCap="Round"
+                                StrokeEndLineCap="Round"
+                                StrokeLineJoin="Round" />
+                            <Path
+                                Data="M15.5 12 H21.5 M18.5 8.5 L22 12 L18.5 15.5"
+                                Stroke="{ThemeResource AppTextPrimaryBrush}"
+                                StrokeThickness="2"
+                                StrokeStartLineCap="Round"
+                                StrokeEndLineCap="Round"
+                                StrokeLineJoin="Round" />
+                        </Canvas>
+                    </Viewbox>
                 </Button>
-            </StackPanel>
 
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                <AppBarSeparator Margin="2,0" />
+
                 <ToggleButton
                     x:Uid="Toolbar_PreviewPane"
                     AutomationProperties.Name="切換預覽窗格"
                     Style="{StaticResource CompactToggleButtonStyle}"
                     IsChecked="{x:Bind ViewModel.IsPreviewPaneVisible, Mode=OneWay}"
                     Click="OnTogglePreviewPaneClick">
-                    <FontIcon Glyph="&#xE890;" FontSize="14" />
+                    <FontIcon Glyph="&#xE890;" FontSize="16" />
                 </ToggleButton>
                 <Button
                     x:Uid="Toolbar_Settings"
-                    AutomationProperties.Name="設定與主題"
+                    AutomationProperties.Name="偏好設定"
                     Style="{StaticResource CompactIconButtonStyle}"
                     Click="OnOpenSettingsClick">
-                    <FontIcon Glyph="&#xE713;" FontSize="14" />
+                    <FontIcon Glyph="&#xE713;" FontSize="16" />
                 </Button>
             </StackPanel>
         </Grid>
@@ -217,8 +248,9 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="SidebarColumn" Width="204" MinWidth="140" />
                 <ColumnDefinition Width="6" />
-                <ColumnDefinition Width="*" MinWidth="240" />
+                <ColumnDefinition Width="*" MinWidth="100" />
                 <ColumnDefinition x:Name="RightPaneColumn" Width="0" />
+                <ColumnDefinition x:Name="ThirdPaneColumn" Width="0" />
                 <ColumnDefinition x:Name="PreviewResizeGripColumn" Width="0" />
                 <ColumnDefinition x:Name="PreviewPaneColumn" Width="0" />
             </Grid.ColumnDefinitions>
@@ -362,9 +394,9 @@
                 Grid.Column="2"
                 Pane="{x:Bind ViewModel.LeftPane, Mode=OneWay}"
                 ColumnLayout="{x:Bind ViewModel.ColumnLayout, Mode=OneWay}"
-                IsDualPaneActive="{x:Bind ViewModel.IsDualPaneEnabled, Mode=OneWay}" />
+                IsMultiPaneActive="{x:Bind ViewModel.IsMultiPaneActive, Mode=OneWay}" />
 
-            <!-- Right Explorer Pane (Dual Pane Mode) -->
+            <!-- Right Explorer Pane (2+ Pane Modes) -->
             <controls:ExplorerPaneControl
                 x:Name="RightPaneControl"
                 Grid.Column="3"
@@ -372,12 +404,22 @@
                 Visibility="Collapsed"
                 Pane="{x:Bind ViewModel.RightPane, Mode=OneWay}"
                 ColumnLayout="{x:Bind ViewModel.ColumnLayout, Mode=OneWay}"
-                IsDualPaneActive="{x:Bind ViewModel.IsDualPaneEnabled, Mode=OneWay}" />
+                IsMultiPaneActive="{x:Bind ViewModel.IsMultiPaneActive, Mode=OneWay}" />
+
+            <!-- Third Explorer Pane (3 Pane Mode) -->
+            <controls:ExplorerPaneControl
+                x:Name="ThirdPaneControl"
+                Grid.Column="4"
+                Margin="4,0,0,0"
+                Visibility="Collapsed"
+                Pane="{x:Bind ViewModel.ThirdPane, Mode=OneWay}"
+                ColumnLayout="{x:Bind ViewModel.ColumnLayout, Mode=OneWay}"
+                IsMultiPaneActive="{x:Bind ViewModel.IsMultiPaneActive, Mode=OneWay}" />
 
             <!-- Preview Pane Resize Grip -->
             <controls:ResizeGrip
                 x:Name="PreviewResizeGrip"
-                Grid.Column="4"
+                Grid.Column="5"
                 Visibility="Collapsed"
                 AutomationProperties.Name="調整預覽窗格寬度"
                 ToolTipService.ToolTip="拖曳以調整預覽窗格寬度"
@@ -388,7 +430,7 @@
             <!-- Right Preview Pane -->
             <controls:PreviewPaneControl
                 x:Name="PreviewPaneControl"
-                Grid.Column="5"
+                Grid.Column="6"
                 Visibility="Collapsed"
                 ViewModel="{x:Bind ViewModel.PreviewPane, Mode=OneWay}" />
 
@@ -396,7 +438,7 @@
             <Border
                 x:Name="BannerContainer"
                 Grid.Column="2"
-                Grid.ColumnSpan="2"
+                Grid.ColumnSpan="3"
                 VerticalAlignment="Bottom"
                 HorizontalAlignment="Center"
                 Margin="0,0,0,8"

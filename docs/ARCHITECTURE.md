@@ -84,7 +84,7 @@ OnLaunched()
 3. **在 `Activate()` 之前** 呼叫 `ViewModel.PreloadSettings()` 與
    `WindowStateService.AttachAndRestore(...)`，避免啟動時視窗先出現在預設位置再跳動。
 4. `ConfigureDispatcher(...)` 提供 ViewModel 將工作排回 UI 執行緒的委派。
-5. 連接左右窗格控制項事件。
+5. 連接三個窗格控制項事件。
 6. `RootGrid.Loaded` 後才 `InitializeAsync(...)` 還原頁籤與資料。
 
 ## 4. 主要元件職責
@@ -93,7 +93,7 @@ OnLaunched()
 
 | ViewModel | 職責 |
 | --- | --- |
-| `MainViewModel` | 全域狀態（雙窗格、預覽、隱藏檔、檢視模式、狀態列、提示橫幅）、左右窗格與子 ViewModel 的協調、設定載入／儲存、跨窗格操作 |
+| `MainViewModel` | 全域狀態（1～3 窗格、預覽、隱藏檔、檢視模式、狀態列、提示橫幅）、三個窗格與子 ViewModel 的協調、設定載入／儲存、跨窗格操作 |
 | `ExplorerPaneViewModel` | 單一窗格的一組頁籤：新增／關閉／復原／複製／鎖定、工作階段匯出與還原、作用中頁籤 |
 | `ExplorerTabViewModel` | 單一頁籤：導覽歷史、目錄載入、篩選、三段排序與每目錄排序記憶、即時監控、延遲載入圖示、錯誤／空狀態 |
 | `FolderTreeViewModel` | 左側快速存取與磁碟機樹，展開節點時延遲載入子資料夾 |
@@ -189,8 +189,8 @@ ExplorerTabViewModel.LoadDirectoryInternalAsync(current, isSilentRefresh: true)
 - `DisplayMode`、`ThemePreset`
 - `WindowState`（X、Y、Width、Height、IsMaximized）
 - `SidebarWidth`、`PreviewPaneWidth`、`ColumnWidths`
-- `IsDualPaneEnabled`、`IsPreviewPaneVisible`、`ShowHiddenFiles`、`DefaultViewMode`
-- `LeftPaneTabs`／`RightPaneTabs`（`TabSessionState`）與作用中索引
+- `PaneCount`（1～3）、`IsDualPaneEnabled`（舊版相容）、`IsPreviewPaneVisible`、`ShowHiddenFiles`、`DefaultViewMode`
+- `LeftPaneTabs`／`RightPaneTabs`／`ThirdPaneTabs`（`TabSessionState`）與作用中索引
 - `Bookmarks`（`BookmarkItem`）
 - `DirectorySortPreferences`（`Dictionary<string, DirectorySortPreference>`）：
   各目錄的排序欄位與方向

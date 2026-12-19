@@ -4,6 +4,69 @@
 
 ---
 
+## 2026-12-19 - v1.4.6
+
+### 目標
+修正啟用「顯示隱藏檔」後工具列切換按鈕勾選背景過深、圖示對比不足的問題，以及偏好設定視窗捲動時浮動卷軸覆蓋介面文字的問題。
+
+### 變更
+- 切換按鈕：`Styles/CommonStyles.xaml` 的 `CompactToggleButtonStyle` 改為自訂 `ControlTemplate` 與 `VisualState`，勾選狀態改用 `AppActiveTabBackgroundBrush` 底色與 `AppActiveTabBorderBrush` 邊框，滑過與按下狀態沿用主題 `AppHoverBrush`／`AppListSelected*Brush`；同時套用於「顯示隱藏檔」與「預覽窗格」切換按鈕。
+- 偏好設定：`Views/MainWindow.xaml.cs` 的偏好設定內容面板右側預留 20 DIP，系統右鍵選項設定清單面板右側預留 16 DIP，避免浮動卷軸重疊按鈕與文字。
+- 版本與文件：版本更新至 `1.4.6`，更新 `CHANGELOG.md` 與 `RELEASE_NOTES.md`。
+
+### 問題與解法
+- `ToggleButton` 勾選狀態使用預設深色強調背景，與深色 `AppTextPrimaryBrush` 圖示對比不足 → 以主題既有的使用中頁籤底色與邊框筆刷自訂勾選外觀，維持 10 款主題與淺色／深色模式的一致可讀性。
+- WinUI `ScrollViewer` 浮動卷軸覆蓋內容右緣 → 在捲動內容面板預留右側空間，不必加大對話框寬度即可避免重疊。
+
+### 待辦／已知限制
+- 僅支援 Windows 11 x64（不支援 ARM64）。
+- 各主題勾選按鈕對比與偏好設定卷軸間距仍需在 Windows 11 桌面實測確認。
+
+---
+
+## 2026-12-19 - v1.4.5
+
+### 目標
+將設定入口統一更名為「偏好設定」，把「關於」整合進偏好設定並移除工具列第一層關於按鈕，同時放大工具列圖示並重繪隱藏檔、匯入書籤與匯出書籤圖示。
+
+### 變更
+- 工具列：`Views/MainWindow.xaml` 移除「關於」按鈕，設定按鈕的無障礙名稱改為「偏好設定」；主工具列 `FontIcon` 由 14 DIP 放大為 16 DIP。
+- 圖示重繪：`Views/MainWindow.xaml` 以 24×24 向量 `Path` 幾何重繪「顯示隱藏檔」（眼睛加斜線）、「匯入書籤」（箭頭指向右側書籤）與「匯出書籤」（箭頭由左側書籤向右離開），顯示尺寸 16 DIP 並跟隨主題筆刷。
+- 偏好設定：`Views/MainWindow.xaml.cs` 移除 `OnAboutClick` 與獨立關於對話框，新增 `BuildAboutSection()` 並併入偏好設定底部；對話框標題改為「偏好設定」，內容包在限高 `ScrollViewer` 避免小視窗溢出。
+- 資源與文件：`Strings/zh-Hant/Resources.resw` 更新工具提示與 `Settings_Title`、移除 `Toolbar_About`；更新 `CHANGELOG.md`、`RELEASE_NOTES.md`、`README.md`、`docs/DESIGN.md`、`docs/USER_GUIDE.md` 與版本至 `1.4.5`。
+
+### 問題與解法
+- 偏好設定加入完整關於區塊後高度增加，可能在較矮視窗超出 `ContentDialog` → 以 `ScrollViewer` 依主視窗高度限制最大高度並啟用垂直捲動。
+- 三個重繪圖示需在深淺色與十款主題下維持一致色彩 → 使用 `Path` 搭配 `ThemeResource AppTextPrimaryBrush`，不寫死顏色。
+
+### 待辦／已知限制
+- 僅支援 Windows 11 x64（不支援 ARM64）。
+- 工具列圖示放大與三個重繪圖示的實際視覺效果仍需在 Windows 11 桌面確認。
+
+---
+
+## 2026-12-19 - v1.4.4
+
+### 目標
+將雙窗格改為 1～3 窗格循環、加入 `Ctrl + 滑鼠滾輪` 字級縮放，並重排工具列（展開「更多選項」、移除「右鍵選單系統選項設定」入口、把右側按鈕移到左側）。
+
+### 變更
+- 工具列：`Views/MainWindow.xaml`／`Views/MainWindow.xaml.cs` 移除「更多選項」`MenuFlyout` 與「右鍵選單系統選項設定」項目（功能保留於「設定與外觀」），將匯入書籤、匯出書籤、關於、預覽窗格、設定改為靠左的直接按鈕；更新 `Strings/zh-Hant/Resources.resw`。
+- 字級縮放：`MainWindow` 於 `RootGrid` 以 `handledEventsToo: true` 註冊 `PointerWheelChanged`，按住 `Ctrl` 時依滾輪方向呼叫既有 `StepDisplayFontSize`；更新設定對話框快捷鍵提示。
+- 窗格循環：新增 `Models/PaneLayout.cs` 集中處理 1～3 正規化、`1→2→3→1` 循環與「另一窗格」目標；`AppSettings` 新增 `PaneCount`、`ThirdPaneTabs`、`ThirdActiveTabIndex` 並保留 `IsDualPaneEnabled` 相容遷移。
+- `ViewModels/MainViewModel.cs` 新增 `ThirdPane`、`CyclePaneCountAsync`、`GetOtherPane`、三窗格工作階段還原與儲存；`Views/MainWindow.xaml` 新增第三窗格與欄位；`ExplorerPaneControl` 的 `IsDualPaneActive` 更名為 `IsMultiPaneActive`。
+- 測試與文件：新增 `PaneLayoutTests`、擴充 `JsonSettingsServiceTests`；更新 `CHANGELOG.md`、`RELEASE_NOTES.md`、`README.md`、`docs/USER_GUIDE.md`、`docs/ARCHITECTURE.md`、`docs/DESIGN.md` 與版本至 `1.4.4`。
+
+### 問題與解法
+- 舊設定檔只有 `isDualPaneEnabled`，無法區分「未設定」與「1 窗格」→ `PaneCount` 預設 `0` 作為未設定哨兵，載入時由 `PaneLayout.Normalize` 對舊布林值遷移為 2 或 1 窗格，儲存時同步寫出舊欄位。
+- 三窗格下原本 `InactivePane` 只回傳左右窗格之一，會讓第三窗格操作目標錯誤 → 改由 `GetOtherPane` 依可視窗格順序循環選取下一個窗格。
+
+### 待辦／已知限制
+- 僅支援 Windows 11 x64（不支援 ARM64）。
+- Ctrl + 滑鼠滾輪與三窗格實際互動仍需在 Windows 11 桌面手動操作確認。
+
+---
+
 ## 2026-12-09 - v1.4.3
 
 ### 目標

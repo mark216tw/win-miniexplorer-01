@@ -16,6 +16,8 @@ public sealed class AppSettings
 
     public ColumnWidthsSettings ColumnWidths { get; set; } = new();
 
+    public int PaneCount { get; set; }
+
     public bool IsDualPaneEnabled { get; set; }
 
     public bool IsPreviewPaneVisible { get; set; }
@@ -32,10 +34,16 @@ public sealed class AppSettings
 
     public int RightActiveTabIndex { get; set; }
 
+    public List<TabSessionState> ThirdPaneTabs { get; set; } = [];
+
+    public int ThirdActiveTabIndex { get; set; }
+
     public List<BookmarkItem> Bookmarks { get; set; } = [];
 
     public Dictionary<string, DirectorySortPreference> DirectorySortPreferences { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
 
     public SystemContextMenuSettings SystemContextMenu { get; set; } = new();
+
+    public int ResolvePaneCount() => PaneLayout.Normalize(PaneCount, IsDualPaneEnabled);
 }

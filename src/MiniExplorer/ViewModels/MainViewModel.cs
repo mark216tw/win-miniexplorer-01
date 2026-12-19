@@ -60,16 +60,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ColumnLayout = columnLayout;
         Typography = typography;
 
-        LeftPane = new ExplorerPaneViewModel("Left", _fileSystemService, _shellIconService, _logger, null, _directorySortService);
-        RightPane = new ExplorerPaneViewModel("Right", _fileSystemService, _shellIconService, _logger, null, _directorySortService);
+        LeftPane = CreatePane("Left", null);
+        RightPane = CreatePane("Right", null);
+        ThirdPane = CreatePane("Third", null);
         ActivePane = LeftPane;
         LeftPane.IsActive = true;
 
         BookmarksBar.BookmarksChanged += (_, _) => _ = SaveSettingsAsync();
         _directorySortService.PreferenceChanged += OnDirectorySortPreferenceChanged;
         Settings.SettingsChanged += OnSettingsViewModelChanged;
-        LeftPane.SelectedTabChanged += (_, _) => UpdateStatusFromActivePane();
-        RightPane.SelectedTabChanged += (_, _) => UpdateStatusFromActivePane();
     }
 
     public FolderTreeViewModel FolderTree { get; }
@@ -88,13 +87,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public ExplorerPaneViewModel RightPane { get; private set; }
 
+    public ExplorerPaneViewModel ThirdPane { get; private set; }
+
     public AppSettings CurrentSettings => _settings;
 
     [ObservableProperty]
     public partial ExplorerPaneViewModel ActivePane { get; set; }
 
     [ObservableProperty]
-    public partial bool IsDualPaneEnabled { get; set; }
+    [NotifyPropertyChangedFor(nameof(IsMultiPaneActive))]
+    [NotifyPropertyChangedFor(nameof(PaneModeToolTip))]
+    public partial int PaneCount { get; set; } = PaneLayout.MinPaneCount;
 
     [ObservableProperty]
     public partial bool IsPreviewPaneVisible { get; set; }
@@ -123,30 +126,47 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsBannerOpen { get; set; }
 
-    public ExplorerPaneViewModel InactivePane => ReferenceEquals(ActivePane, LeftPane) ? RightPane : LeftPane;
+    public ExplorerPaneViewModel InactivePane => GetOtherPane(ActivePane) ?? LeftPane;
+
+    public bool IsMultiPaneActive => PaneCount > 1;
+
+    public string PaneModeToolTip => PaneCount switch
+    {
+        1 => "窗格模式：1 窗格（點擊切換為 2 窗格，F3）",
+        2 => "窗格模式：2 窗格（點擊切換為 3 窗格，F3）",
+        _ => "窗格模式：3 窗格（點擊切換回 1 窗格，F3）"
+    };
 
     public ExplorerTabViewModel? ActiveTab => ActivePane.SelectedTab;
 
     public TimeSpan BannerAutoHideDelay { get; set; } = DefaultBannerAutoHideDelay;
+
+    private ExplorerPaneViewModel CreatePane(string paneId, Action<Action>? uiDispatch)
+    {
+        var pane = new ExplorerPaneViewModel(paneId, _fileSystemService, _shellIconService, _logger, uiDispatch, _directorySortService);
+        pane.SelectedTabChanged += (_, _) => UpdateStatusFromActivePane();
+        return pane;
+    }
 
     public void ConfigureDispatcher(Action<Action> uiDispatch)
     {
         _uiDispatch = uiDispatch;
         LeftPane.Dispose();
         RightPane.Dispose();
+        ThirdPane.Dispose();
 
-        LeftPane = new ExplorerPaneViewModel("Left", _fileSystemService, _shellIconService, _logger, uiDispatch, _directorySortService);
-        RightPane = new ExplorerPaneViewModel("Right", _fileSystemService, _shellIconService, _logger, uiDispatch, _directorySortService);
-
-        LeftPane.SelectedTabChanged += (_, _) => UpdateStatusFromActivePane();
-        RightPane.SelectedTabChanged += (_, _) => UpdateStatusFromActivePane();
+        LeftPane = CreatePane("Left", uiDispatch);
+        RightPane = CreatePane("Right", uiDispatch);
+        ThirdPane = CreatePane("Third", uiDispatch);
 
         ActivePane = LeftPane;
         LeftPane.IsActive = true;
         RightPane.IsActive = false;
+        ThirdPane.IsActive = false;
 
         OnPropertyChanged(nameof(LeftPane));
         OnPropertyChanged(nameof(RightPane));
+        OnPropertyChanged(nameof(ThirdPane));
     }
 
     public AppSettings PreloadSettings()
@@ -176,13 +196,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         LeftPane.DefaultViewMode = _settings.DefaultViewMode;
         RightPane.ShowHiddenFiles = _settings.ShowHiddenFiles;
         RightPane.DefaultViewMode = _settings.DefaultViewMode;
+        ThirdPane.ShowHiddenFiles = _settings.ShowHiddenFiles;
+        ThirdPane.DefaultViewMode = _settings.DefaultViewMode;
 
+        var paneCount = _settings.ResolvePaneCount();
         await FolderTree.InitializeAsync();
         await LeftPane.RestoreSessionAsync(_settings.LeftPaneTabs, _settings.LeftActiveTabIndex);
 
-        if (_settings.IsDualPaneEnabled || _settings.RightPaneTabs.Count > 0)
+        if (paneCount >= 2 || _settings.RightPaneTabs.Count > 0)
         {
             await RightPane.RestoreSessionAsync(_settings.RightPaneTabs, _settings.RightActiveTabIndex);
+        }
+
+        if (paneCount >= 3 || _settings.ThirdPaneTabs.Count > 0)
+        {
+            await ThirdPane.RestoreSessionAsync(_settings.ThirdPaneTabs, _settings.ThirdActiveTabIndex);
         }
 
         _isInitialized = true;
@@ -194,7 +222,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         Settings.LoadFrom(settings);
 
-        IsDualPaneEnabled = settings.IsDualPaneEnabled;
+        PaneCount = settings.ResolvePaneCount();
         IsPreviewPaneVisible = settings.IsPreviewPaneVisible;
         SidebarWidth = Math.Clamp(settings.SidebarWidth, MinSidebarWidth, MaxSidebarWidth);
         PreviewPaneWidth = Math.Clamp(settings.PreviewPaneWidth, MinPreviewPaneWidth, MaxPreviewPaneWidth);
@@ -221,20 +249,57 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         UpdateStatusFromActivePane();
     }
 
-    [RelayCommand]
-    public async Task ToggleDualPaneAsync()
+    public ExplorerPaneViewModel? GetOtherPane(ExplorerPaneViewModel? sourcePane)
     {
-        IsDualPaneEnabled = !IsDualPaneEnabled;
-        if (IsDualPaneEnabled && RightPane.Tabs.Count == 0)
+        var source = sourcePane ?? ActivePane;
+        var visiblePaneCount = PaneLayout.Normalize(PaneCount);
+        if (visiblePaneCount <= 1)
         {
-            var initialPath = LeftPane.SelectedTab?.CurrentPath ?? _fileSystemService.GetDefaultStartPath();
+            return null;
+        }
+
+        var sourceIndex = ReferenceEquals(source, LeftPane)
+            ? 0
+            : ReferenceEquals(source, RightPane)
+                ? 1
+                : 2;
+        var targetIndex = PaneLayout.ResolveOtherPaneIndex(sourceIndex, visiblePaneCount);
+        return targetIndex switch
+        {
+            0 => LeftPane,
+            1 => RightPane,
+            2 => ThirdPane,
+            _ => null
+        };
+    }
+
+    [RelayCommand]
+    public async Task CyclePaneCountAsync()
+    {
+        var nextPaneCount = PaneLayout.Next(PaneCount);
+        if (nextPaneCount >= 2 && RightPane.Tabs.Count == 0)
+        {
+            var initialPath = ActiveTab?.CurrentPath
+                ?? LeftPane.SelectedTab?.CurrentPath
+                ?? _fileSystemService.GetDefaultStartPath();
             await RightPane.OpenNewTabAsync(initialPath);
         }
-        else if (!IsDualPaneEnabled)
+
+        if (nextPaneCount >= 3 && ThirdPane.Tabs.Count == 0)
+        {
+            var initialPath = ActiveTab?.CurrentPath
+                ?? LeftPane.SelectedTab?.CurrentPath
+                ?? _fileSystemService.GetDefaultStartPath();
+            await ThirdPane.OpenNewTabAsync(initialPath);
+        }
+
+        PaneCount = nextPaneCount;
+        if (nextPaneCount == PaneLayout.MinPaneCount)
         {
             SetActivePane(LeftPane);
         }
 
+        OnPropertyChanged(nameof(InactivePane));
         await SaveSettingsAsync();
     }
 
@@ -255,6 +320,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         FolderTree.ShowHiddenFiles = ShowHiddenFiles;
         LeftPane.ShowHiddenFiles = ShowHiddenFiles;
         RightPane.ShowHiddenFiles = ShowHiddenFiles;
+        ThirdPane.ShowHiddenFiles = ShowHiddenFiles;
         await SaveSettingsAsync();
     }
 
@@ -310,12 +376,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task CopyOrMoveToOtherPaneAsync(IReadOnlyList<string> sourcePaths, bool isMove)
     {
-        if (!IsDualPaneEnabled || sourcePaths.Count == 0)
+        var targetPane = GetOtherPane(ActivePane);
+        if (targetPane is null || sourcePaths.Count == 0)
         {
             return;
         }
 
-        var targetDir = InactivePane.SelectedTab?.CurrentPath;
+        var targetDir = targetPane.SelectedTab?.CurrentPath;
         if (string.IsNullOrWhiteSpace(targetDir))
         {
             return;
@@ -339,9 +406,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 await ActiveTab.RefreshAsync();
             }
 
-            if (InactivePane.SelectedTab is not null)
+            if (targetPane.SelectedTab is not null)
             {
-                await InactivePane.SelectedTab.RefreshAsync();
+                await targetPane.SelectedTab.RefreshAsync();
             }
         }
         catch (Exception ex)
@@ -534,7 +601,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settings.DisplayFontSize = DisplayTypographyViewModel.Normalize(Settings.DisplayFontSize);
         _settings.ShowHiddenFiles = ShowHiddenFiles;
         _settings.DefaultViewMode = Settings.DefaultViewMode;
-        _settings.IsDualPaneEnabled = IsDualPaneEnabled;
+        _settings.PaneCount = PaneLayout.Normalize(PaneCount);
+        _settings.IsDualPaneEnabled = _settings.PaneCount >= 2;
         _settings.IsPreviewPaneVisible = IsPreviewPaneVisible;
         _settings.SidebarWidth = Math.Clamp(SidebarWidth, MinSidebarWidth, MaxSidebarWidth);
         _settings.PreviewPaneWidth = Math.Clamp(PreviewPaneWidth, MinPreviewPaneWidth, MaxPreviewPaneWidth);
@@ -546,6 +614,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settings.LeftActiveTabIndex = LeftPane.SelectedTab is null ? 0 : Math.Max(0, LeftPane.Tabs.IndexOf(LeftPane.SelectedTab));
         _settings.RightPaneTabs = RightPane.ExportSession();
         _settings.RightActiveTabIndex = RightPane.SelectedTab is null ? 0 : Math.Max(0, RightPane.Tabs.IndexOf(RightPane.SelectedTab));
+        _settings.ThirdPaneTabs = ThirdPane.ExportSession();
+        _settings.ThirdActiveTabIndex = ThirdPane.SelectedTab is null ? 0 : Math.Max(0, ThirdPane.Tabs.IndexOf(ThirdPane.SelectedTab));
 
         if (windowState is not null)
         {
@@ -574,10 +644,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             FolderTree.ShowHiddenFiles = ShowHiddenFiles;
             LeftPane.ShowHiddenFiles = ShowHiddenFiles;
             RightPane.ShowHiddenFiles = ShowHiddenFiles;
+            ThirdPane.ShowHiddenFiles = ShowHiddenFiles;
         }
 
         LeftPane.DefaultViewMode = Settings.DefaultViewMode;
         RightPane.DefaultViewMode = Settings.DefaultViewMode;
+        ThirdPane.DefaultViewMode = Settings.DefaultViewMode;
         _ = SaveSettingsAsync();
     }
 
@@ -596,6 +668,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _driveSpaceCts = null;
         LeftPane.Dispose();
         RightPane.Dispose();
+        ThirdPane.Dispose();
         PreviewPane.Dispose();
     }
 }

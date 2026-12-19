@@ -63,7 +63,12 @@ public sealed partial class MainWindow : Window
 
         WirePaneEvents(LeftPaneControl);
         WirePaneEvents(RightPaneControl);
+        WirePaneEvents(ThirdPaneControl);
 
+        RootGrid.AddHandler(
+            UIElement.PointerWheelChangedEvent,
+            new PointerEventHandler(OnRootPointerWheelChanged),
+            handledEventsToo: true);
         RootGrid.Loaded += OnRootLoaded;
         AppWindow.Closing += OnAppWindowClosing;
         Closed += OnWindowClosed;
@@ -127,7 +132,7 @@ public sealed partial class MainWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(MainViewModel.IsDualPaneEnabled)
+        if (e.PropertyName is nameof(MainViewModel.PaneCount)
             or nameof(MainViewModel.IsPreviewPaneVisible)
             or nameof(MainViewModel.SidebarWidth)
             or nameof(MainViewModel.PreviewPaneWidth))
@@ -145,8 +150,16 @@ public sealed partial class MainWindow : Window
         var sidebarWidth = Math.Clamp(ViewModel.SidebarWidth, MainViewModel.MinSidebarWidth, MainViewModel.MaxSidebarWidth);
         SidebarColumn.Width = new GridLength(sidebarWidth, GridUnitType.Pixel);
 
-        RightPaneControl.Visibility = ViewModel.IsDualPaneEnabled ? Visibility.Visible : Visibility.Collapsed;
-        RightPaneColumn.Width = ViewModel.IsDualPaneEnabled
+        var paneCount = PaneLayout.Normalize(ViewModel.PaneCount);
+        var showRight = paneCount >= 2;
+        RightPaneControl.Visibility = showRight ? Visibility.Visible : Visibility.Collapsed;
+        RightPaneColumn.Width = showRight
+            ? new GridLength(1, GridUnitType.Star)
+            : new GridLength(0);
+
+        var showThird = paneCount >= 3;
+        ThirdPaneControl.Visibility = showThird ? Visibility.Visible : Visibility.Collapsed;
+        ThirdPaneColumn.Width = showThird
             ? new GridLength(1, GridUnitType.Star)
             : new GridLength(0);
 
@@ -292,9 +305,17 @@ public sealed partial class MainWindow : Window
 
     private ExplorerPaneControl GetActivePaneControl()
     {
-        return ReferenceEquals(ViewModel.ActivePane, ViewModel.RightPane) && ViewModel.IsDualPaneEnabled
-            ? RightPaneControl
-            : LeftPaneControl;
+        if (ReferenceEquals(ViewModel.ActivePane, ViewModel.RightPane) && ViewModel.PaneCount >= 2)
+        {
+            return RightPaneControl;
+        }
+
+        if (ReferenceEquals(ViewModel.ActivePane, ViewModel.ThirdPane) && ViewModel.PaneCount >= 3)
+        {
+            return ThirdPaneControl;
+        }
+
+        return LeftPaneControl;
     }
 
     private async Task HandleOpenItemAsync(ExplorerPaneControl paneControl, FileSystemItem item)
@@ -645,14 +666,11 @@ public sealed partial class MainWindow : Window
 
     private async Task HandleOpenInOtherPaneAsync(ExplorerPaneControl sourcePaneControl, string path)
     {
-        if (!ViewModel.IsDualPaneEnabled)
+        var targetPane = ViewModel.GetOtherPane(sourcePaneControl.Pane);
+        if (targetPane is null)
         {
             return;
         }
-
-        var targetPane = ReferenceEquals(sourcePaneControl.Pane, ViewModel.LeftPane)
-            ? ViewModel.RightPane
-            : ViewModel.LeftPane;
 
         if (targetPane.SelectedTab is not null)
         {
@@ -1029,12 +1047,12 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async void OnToggleDualPaneClick(object sender, RoutedEventArgs e) => await ViewModel.ToggleDualPaneAsync();
+    private async void OnCyclePaneCountClick(object sender, RoutedEventArgs e) => await ViewModel.CyclePaneCountAsync();
     private async void OnTogglePreviewPaneClick(object sender, RoutedEventArgs e) => await ViewModel.TogglePreviewPaneAsync();
     private void OnToggleViewModeClick(object sender, RoutedEventArgs e) => ViewModel.ToggleViewMode();
     private async void OnToggleHiddenFilesClick(object sender, RoutedEventArgs e) => await ViewModel.ToggleHiddenFilesAsync();
 
-    private async void OnAboutClick(object sender, RoutedEventArgs e)
+    private FrameworkElement BuildAboutSection()
     {
         var headerPanel = new StackPanel
         {
@@ -1067,7 +1085,7 @@ public sealed partial class MainWindow : Window
 
         var descriptionText = new TextBlock
         {
-            Text = "輕量、高資訊密度的 Windows 11 多頁籤檔案總管，支援雙窗格、書籤列匯入／匯出、即時預覽窗格、每個目錄排序記憶與十款自訂主題。",
+            Text = "輕量、高資訊密度的 Windows 11 多頁籤檔案總管，支援 1～3 窗格循環、書籤列匯入／匯出、即時預覽窗格、每個目錄排序記憶與十款自訂主題。",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 13
         };
@@ -1080,22 +1098,18 @@ public sealed partial class MainWindow : Window
             Opacity = 0.85
         };
 
-        var panel = new StackPanel { Spacing = 12, MinWidth = 360 };
-        panel.Children.Add(headerPanel);
-        panel.Children.Add(descriptionText);
-        panel.Children.Add(new Border { Height = 1, Opacity = 0.2 });
-        panel.Children.Add(licenseText);
-
-        var dialog = new ContentDialog
+        var section = new StackPanel { Spacing = 8 };
+        section.Children.Add(new TextBlock
         {
-            XamlRoot = RootGrid.XamlRoot,
-            Title = "關於 mini檔案總管",
-            CloseButtonText = "關閉",
-            DefaultButton = ContentDialogButton.Close,
-            Content = panel
-        };
-
-        await dialog.ShowAsync();
+            Text = "關於 mini檔案總管",
+            FontSize = 13,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+        });
+        section.Children.Add(headerPanel);
+        section.Children.Add(descriptionText);
+        section.Children.Add(new Border { Height = 1, Opacity = 0.2 });
+        section.Children.Add(licenseText);
+        return section;
     }
 
     // Bookmarks bar handlers
@@ -1387,7 +1401,7 @@ public sealed partial class MainWindow : Window
 
         var fontSizeHintText = new TextBlock
         {
-            Text = "快捷鍵：Ctrl + / Ctrl - 調整大小，Ctrl + 0 還原預設",
+            Text = "快捷鍵：Ctrl + / Ctrl - / Ctrl + 滑鼠滾輪調整大小，Ctrl + 0 還原預設",
             FontSize = 11,
             Opacity = 0.7
         };
@@ -1425,15 +1439,12 @@ public sealed partial class MainWindow : Window
         systemMenuSection.Children.Add(systemMenuSummary);
         systemMenuSection.Children.Add(configureSystemMenuButton);
 
-        var aboutText = new TextBlock
+        var panel = new StackPanel
         {
-            Text = $"mini檔案總管 v{ViewModel.Settings.AppVersion} (FileVersion {ViewModel.Settings.FileVersion})\n本機檔案管理應用，所有設定僅儲存於本機 %AppData%\\MiniExplorer。",
-            TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.8,
-            FontSize = 12
+            Spacing = 12,
+            MinWidth = 360,
+            Margin = new Thickness(0, 0, 20, 0)
         };
-
-        var panel = new StackPanel { Spacing = 12, MinWidth = 360 };
         panel.Children.Add(displayModeCombo);
         panel.Children.Add(themeCombo);
         panel.Children.Add(fontSizeSection);
@@ -1441,14 +1452,23 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(new Border { Height = 1, Opacity = 0.2 });
         panel.Children.Add(systemMenuSection);
         panel.Children.Add(new Border { Height = 1, Opacity = 0.2 });
-        panel.Children.Add(aboutText);
+        panel.Children.Add(BuildAboutSection());
+
+        var availableHeight = RootGrid.ActualHeight > 0 ? RootGrid.ActualHeight : 720;
+        var panelScrollViewer = new ScrollViewer
+        {
+            Content = panel,
+            MaxHeight = Math.Max(240, availableHeight - 220),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
 
         settingsDialog = new ContentDialog
         {
             XamlRoot = RootGrid.XamlRoot,
-            Title = "設定與外觀",
+            Title = "偏好設定",
             CloseButtonText = "關閉",
-            Content = panel
+            Content = panelScrollViewer
         };
 
         await settingsDialog.ShowAsync();
@@ -1457,11 +1477,6 @@ public sealed partial class MainWindow : Window
         {
             await ShowSystemContextMenuSettingsDialogAsync();
         }
-    }
-
-    private async void OnOpenSystemContextMenuSettingsClick(object sender, RoutedEventArgs e)
-    {
-        await ShowSystemContextMenuSettingsDialogAsync();
     }
 
     private async Task ShowSystemContextMenuSettingsDialogAsync()
@@ -1525,7 +1540,11 @@ public sealed partial class MainWindow : Window
             Opacity = 0.85
         };
 
-        var itemsPanel = new StackPanel { Spacing = 4 };
+        var itemsPanel = new StackPanel
+        {
+            Spacing = 4,
+            Margin = new Thickness(0, 0, 16, 0)
+        };
         var itemsScroll = new ScrollViewer
         {
             Content = itemsPanel,
@@ -1863,6 +1882,24 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void OnRootPointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    {
+        var ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
+        if (!ctrl)
+        {
+            return;
+        }
+
+        var delta = e.GetCurrentPoint(RootGrid).Properties.MouseWheelDelta;
+        if (delta == 0)
+        {
+            return;
+        }
+
+        ViewModel.StepDisplayFontSize(delta > 0 ? 1 : -1);
+        e.Handled = true;
+    }
+
     // Global keyboard shortcuts
     private async void OnRootKeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -1900,7 +1937,7 @@ public sealed partial class MainWindow : Window
         }
         else if (e.Key == VirtualKey.F3)
         {
-            await ViewModel.ToggleDualPaneAsync();
+            await ViewModel.CyclePaneCountAsync();
             e.Handled = true;
         }
         else if (alt && e.Key == VirtualKey.P)
