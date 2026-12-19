@@ -258,7 +258,7 @@ Windows 原生系統選單；「貼上」會依剪貼簿內容動態啟用。
 ## 疑難排解
 
 **Q：開啟程式時提示缺少 .NET 執行階段？**
-A：本版本為非 Self-Contained，請安裝 .NET 10 Desktop Runtime（x64）後再執行。
+A：本版本為非 Self-Contained，請依系統架構安裝 .NET 10 Desktop Runtime（x64 或 ARM64）後再執行。
 
 **Q：為何無法關閉某些頁籤？**
 A：頁籤可能已被「鎖定」。在頁籤上按右鍵選擇「鎖定／解除鎖定頁籤」即可解除。
@@ -277,7 +277,7 @@ A：請確認 `%AppData%\MiniExplorer` 可寫入；若設定檔損毀，程式�
 
 ## 已知限制
 
-- 僅支援 **Windows 11 x64**，不支援 ARM64。
+- 僅支援 **Windows 11**（x64／ARM64）。
 - 不提供安裝檔（MSIX／Installer），僅提供可攜式 zip 與原始碼建置。
 - 預覽窗格僅支援圖片與純文字／程式碼，不支援 Office、PDF 或影片即時預覽。
 - 不內建壓縮／解壓縮、FTP、雲端同步等進階功能。

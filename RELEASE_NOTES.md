@@ -16,6 +16,13 @@
    - 多窗格模式下每個窗格頁籤列右側新增 `×` 按鈕，可直接關閉該窗格並保留其餘窗格狀態。
    - 移除窗格間隔區的垂直線，畫面更簡潔。
 
+## 下載檔案
+
+- `MiniExplorer-v1.4.13-win-x64.zip`：x64 非 Self-Contained 可攜版本。
+- `MiniExplorer-v1.4.13-win-arm64.zip`：ARM64 非 Self-Contained 可攜版本。
+- 不提供安裝檔（MSIX／Installer），請解壓縮後執行 `MiniExplorer.exe`。
+
 ## 系統需求
 
-- Windows 11（64 位元 x64）
+- Windows 11（x64 或 ARM64）
+- 對應架構的 .NET 10 Desktop Runtime

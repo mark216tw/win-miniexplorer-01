@@ -245,12 +245,12 @@
 
 - 版本集中於 `Directory.Build.props`（`Version`／`AssemblyVersion`／`FileVersion`）。
 - 採語意化版本 `主.次.修`；功能變更遞增版本。
-- 發行為 x64 非 Self-Contained 可攜 zip（需 .NET 10 Desktop Runtime）。
+- 發行為 x64 與 ARM64 非 Self-Contained 可攜 zip（需對應架構的 .NET 10 Desktop Runtime）。
 - 提供原始碼、`CHANGELOG.md`、`RELEASE_NOTES.md` 與 `docs/DEV_LOG.md`。
 
 ## 9. 已知限制與後續方向
 
-- 僅支援 Windows 11 x64。
+- 僅支援 Windows 11（x64／ARM64）。
 - 預覽僅限圖片與純文字／程式碼。
 - 尚未支援多分頁群組、壓縮檔瀏覽、網路磁碟特殊處理等進階功能。
 - 可考慮加入：最近使用路徑、快速搜尋遞迴、可自訂快捷鍵、拖曳分頁跨窗格。

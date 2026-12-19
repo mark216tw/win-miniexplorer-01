@@ -1187,7 +1187,7 @@ public sealed partial class MainWindow : Window
 
         var licenseText = new TextBlock
         {
-            Text = "平台支援：Windows 11 x64（.NET 10 / WinUI 3）\n授權條款：MIT License\n隱私說明：本應用程式完全於本機運作，不收集或傳送任何個人資料，所有設定僅儲存於本機 %AppData%\\MiniExplorer。",
+            Text = "平台支援：Windows 11 x64／ARM64（.NET 10 / WinUI 3）\n授權條款：MIT License\n隱私說明：本應用程式完全於本機運作，不收集或傳送任何個人資料，所有設定僅儲存於本機 %AppData%\\MiniExplorer。",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
             Opacity = 0.85

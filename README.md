@@ -56,15 +56,16 @@
 | 項目 | 需求 |
 | --- | --- |
 | 作業系統 | Windows 11（Build 22000 以上） |
-| 架構 | x64（不支援 ARM64） |
+| 架構 | x64、ARM64 |
 | 執行階段 | .NET 10 Desktop Runtime（非 Self-Contained 版本） |
 | 開發工具 | .NET 10 SDK、Windows App SDK |
 
 ## 下載與執行
 
-1. 前往本專案的 **Releases** 頁面，下載 `MiniExplorer-v<版本>-win-x64.zip`。
+1. 前往本專案的 **Releases** 頁面，依系統架構下載
+   `MiniExplorer-v<版本>-win-x64.zip` 或 `MiniExplorer-v<版本>-win-arm64.zip`。
 2. 解壓縮至任意資料夾（例如 `C:\Tools\MiniExplorer`）。
-3. 先安裝 [.NET 10 Desktop Runtime（x64）](https://dotnet.microsoft.com/download/dotnet/10.0)，
+3. 先安裝對應架構的 [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)，
    再執行 `MiniExplorer.exe`。
 
 > 本版本為 **非 Self-Contained**（framework-dependent）發行，需作業系統已安裝 .NET 10
@@ -87,6 +88,10 @@ dotnet run --project src/MiniExplorer/MiniExplorer.csproj -c Debug -p:Platform=x
 # 發行 x64 非 Self-Contained 可攜版本
 dotnet publish src/MiniExplorer/MiniExplorer.csproj -c Release -r win-x64 `
   --self-contained false -p:Platform=x64 -p:WindowsPackageType=None -o publish/win-x64
+
+# 發行 ARM64 非 Self-Contained 可攜版本
+dotnet publish src/MiniExplorer/MiniExplorer.csproj -c Release -r win-arm64 `
+  --self-contained false -p:Platform=ARM64 -p:WindowsPackageType=None -o publish/win-arm64
 ```
 
 更完整的建置、測試與發行流程請參閱 [docs/BUILD.md](docs/BUILD.md)。

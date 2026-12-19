@@ -9,7 +9,7 @@
 | --- | --- |
 | 語言 | C# 13（Nullable、ImplicitUsings、file-scoped namespace） |
 | 目標框架 | `net10.0-windows10.0.22000.0` |
-| 最低平台 | Windows 11 Build 22000（x64） |
+| 最低平台 | Windows 11 Build 22000（x64／ARM64） |
 | UI 框架 | WinUI 3（Microsoft.WindowsAppSDK 1.8） |
 | 部署模式 | 非封裝（`WindowsPackageType=None`） |
 | MVVM | CommunityToolkit.Mvvm 8.4 |

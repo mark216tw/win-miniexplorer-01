@@ -4,6 +4,27 @@
 
 ---
 
+## 2026-12-19 - v1.4.13（雙架構發行）
+
+### 目標
+重新發行 v1.4.13 Release，同時提供 x64 與 ARM64 的非 Self-Contained 可攜 zip，不提供安裝檔。
+
+### 變更
+- `src/MiniExplorer/MiniExplorer.csproj`、`tests/MiniExplorer.Tests/MiniExplorer.Tests.csproj`：`Platforms` 新增 `ARM64`、`RuntimeIdentifiers` 新增 `win-arm64`，`PlatformTarget` 依 `Platform` 設定為 `x64` 或 `ARM64`。
+- `MiniExplorer.sln`：新增 `Debug|ARM64` 與 `Release|ARM64` 組態。
+- `Views/MainWindow.xaml.cs`：關於資訊的平台支援文字更新為「Windows 11 x64／ARM64」。
+- 文件與版本說明：更新 `README.md`、`docs/BUILD.md`、`docs/USER_GUIDE.md`、`docs/DESIGN.md`、`docs/ARCHITECTURE.md`、`AGENTS.md`、`CHANGELOG.md`、`RELEASE_NOTES.md`，版本維持 `1.4.13`。
+- 發行：以 `win-x64` 與 `win-arm64` 產出非 Self-Contained 可攜 zip，更新 GitHub Release `v1.4.13` 資產。
+
+### 問題與解法
+- 專案原本僅宣告 `x64` 平台與 `win-x64` RID → 擴充 `Platforms`／`RuntimeIdentifiers` 並移除寫死的 `PlatformTarget`，讓 ARM64 可透過 `-p:Platform=ARM64 -r win-arm64` 交叉發行。
+
+### 待辦／已知限制
+- ARM64 版本已成功發行，但尚未於 ARM64 實體裝置上手動操作驗證。
+- 不提供安裝檔（MSIX／Installer），僅提供可攜 zip。
+
+---
+
 ## 2026-12-19 - v1.4.13
 
 ### 目標
