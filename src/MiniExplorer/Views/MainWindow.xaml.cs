@@ -1147,33 +1147,49 @@ public sealed partial class MainWindow : Window
     private void OnToggleViewModeClick(object sender, RoutedEventArgs e) => ViewModel.ToggleViewMode();
     private async void OnToggleHiddenFilesClick(object sender, RoutedEventArgs e) => await ViewModel.ToggleHiddenFilesAsync();
 
+    private static Border CreateSettingsDivider()
+    {
+        var divider = new Border
+        {
+            Height = 1,
+            Margin = new Thickness(0, 2, 0, 2),
+            Opacity = 0.65
+        };
+        if (Application.Current.Resources.TryGetValue("AppBorderBrush", out var borderObj) && borderObj is Microsoft.UI.Xaml.Media.Brush borderBrush)
+        {
+            divider.Background = borderBrush;
+        }
+
+        return divider;
+    }
+
     private FrameworkElement BuildAboutSection()
     {
         var headerPanel = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 12,
+            Spacing = 8,
             VerticalAlignment = VerticalAlignment.Center
         };
         headerPanel.Children.Add(new Image
         {
             Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/AppIcon.png")),
-            Width = 40,
-            Height = 40,
+            Width = 32,
+            Height = 32,
             VerticalAlignment = VerticalAlignment.Center
         });
 
-        var titleStack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        var titleStack = new StackPanel { Spacing = 0, VerticalAlignment = VerticalAlignment.Center };
         titleStack.Children.Add(new TextBlock
         {
             Text = "mini檔案總管 (MiniExplorer)",
-            FontSize = 16,
+            FontSize = 14,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
         });
         titleStack.Children.Add(new TextBlock
         {
             Text = $"版本 {ViewModel.Settings.AppVersion}（FileVersion {ViewModel.Settings.FileVersion}）",
-            FontSize = 12,
+            FontSize = 11,
             Opacity = 0.8
         });
         headerPanel.Children.Add(titleStack);
@@ -1182,27 +1198,22 @@ public sealed partial class MainWindow : Window
         {
             Text = "輕量、高資訊密度的 Windows 11 多頁籤檔案總管，支援 1～3 窗格循環、書籤列匯入／匯出、即時預覽窗格、每個目錄排序記憶與十款自訂主題。",
             TextWrapping = TextWrapping.Wrap,
-            FontSize = 13
+            FontSize = 12,
+            Opacity = 0.9
         };
 
         var licenseText = new TextBlock
         {
-            Text = "平台支援：Windows 11 x64／ARM64（.NET 10 / WinUI 3）\n授權條款：MIT License\n隱私說明：本應用程式完全於本機運作，不收集或傳送任何個人資料，所有設定僅儲存於本機 %AppData%\\MiniExplorer。",
+            Text = "平台支援：Windows 11 x64／ARM64（.NET 10 / WinUI 3）｜授權：MIT License\n隱私說明：完全於本機運作，不收集或傳送個人資料，設定僅儲存於 %AppData%\\MiniExplorer。",
             TextWrapping = TextWrapping.Wrap,
-            FontSize = 12,
-            Opacity = 0.85
+            FontSize = 11,
+            LineHeight = 16,
+            Opacity = 0.78
         };
 
-        var section = new StackPanel { Spacing = 8 };
-        section.Children.Add(new TextBlock
-        {
-            Text = "關於 mini檔案總管",
-            FontSize = 13,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
-        });
+        var section = new StackPanel { Spacing = 4 };
         section.Children.Add(headerPanel);
         section.Children.Add(descriptionText);
-        section.Children.Add(new Border { Height = 1, Opacity = 0.2 });
         section.Children.Add(licenseText);
         return section;
     }
@@ -1411,18 +1422,49 @@ public sealed partial class MainWindow : Window
             }
         };
 
+        var appearanceGrid = new Grid { ColumnSpacing = 8 };
+        appearanceGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        appearanceGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(displayModeCombo, 0);
+        Grid.SetColumn(themeCombo, 1);
+        appearanceGrid.Children.Add(displayModeCombo);
+        appearanceGrid.Children.Add(themeCombo);
+
+        var hiddenLabel = new TextBlock
+        {
+            Text = "顯示隱藏檔案與資料夾",
+            FontSize = 13,
+            VerticalAlignment = VerticalAlignment.Center
+        };
         var hiddenToggle = new ToggleSwitch
         {
-            Header = "顯示隱藏檔案與資料夾",
-            IsOn = ViewModel.Settings.ShowHiddenFiles
+            IsOn = ViewModel.Settings.ShowHiddenFiles,
+            OnContent = string.Empty,
+            OffContent = string.Empty,
+            MinWidth = 0,
+            Padding = new Thickness(0),
+            Margin = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right
         };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(hiddenToggle, "顯示隱藏檔案與資料夾");
         hiddenToggle.Toggled += (_, _) => ViewModel.Settings.ShowHiddenFiles = hiddenToggle.IsOn;
+
+        var hiddenRow = new Grid { ColumnSpacing = 8, MinHeight = 28 };
+        hiddenRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        hiddenRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(hiddenLabel, 0);
+        Grid.SetColumn(hiddenToggle, 1);
+        hiddenRow.Children.Add(hiddenLabel);
+        hiddenRow.Children.Add(hiddenToggle);
 
         var columnsChanged = false;
         var columnsCheckPanel = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 12
+            Spacing = 8,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right
         };
 
         var columnOptions = new (FileSortColumn Column, string Label)[]
@@ -1441,7 +1483,10 @@ public sealed partial class MainWindow : Window
                 Content = label,
                 IsChecked = ViewModel.ColumnLayout.IsColumnVisible(column),
                 IsEnabled = !isLocked,
-                MinWidth = 0
+                MinWidth = 0,
+                MinHeight = 24,
+                Padding = new Thickness(4, 0, 0, 0),
+                FontSize = 12
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(checkBox, $"顯示{label}欄位");
             if (!isLocked)
@@ -1461,8 +1506,18 @@ public sealed partial class MainWindow : Window
             columnsCheckPanel.Children.Add(checkBox);
         }
 
-        var columnsSection = new StackPanel { Spacing = 4 };
-        columnsSection.Children.Add(new TextBlock { Text = "清單顯示欄位" });
+        var columnsLabel = new TextBlock
+        {
+            Text = "清單顯示欄位",
+            FontSize = 13,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var columnsSection = new Grid { ColumnSpacing = 8, MinHeight = 28 };
+        columnsSection.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        columnsSection.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(columnsLabel, 0);
+        Grid.SetColumn(columnsCheckPanel, 1);
+        columnsSection.Children.Add(columnsLabel);
         columnsSection.Children.Add(columnsCheckPanel);
 
         static string FormatFontSizeLabel(double size)
@@ -1476,6 +1531,7 @@ public sealed partial class MainWindow : Window
         var fontSizeValueText = new TextBlock
         {
             Text = FormatFontSizeLabel(ViewModel.Settings.DisplayFontSize),
+            FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center,
             Opacity = 0.85
         };
@@ -1483,9 +1539,9 @@ public sealed partial class MainWindow : Window
         var resetFontButton = new Button
         {
             Content = "重設",
-            Padding = new Thickness(8, 2, 8, 2),
-            MinHeight = 24,
-            FontSize = 12,
+            Padding = new Thickness(8, 1, 8, 1),
+            MinHeight = 22,
+            FontSize = 11,
             IsEnabled = Math.Abs(ViewModel.Settings.DisplayFontSize - DisplayTypographyViewModel.DefaultFontSize) > 0.001
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(resetFontButton, "重設顯示字型大小");
@@ -1498,6 +1554,7 @@ public sealed partial class MainWindow : Window
         var fontSizeTitle = new TextBlock
         {
             Text = "顯示字型大小",
+            FontSize = 13,
             VerticalAlignment = VerticalAlignment.Center
         };
         Grid.SetColumn(fontSizeTitle, 0);
@@ -1509,7 +1566,7 @@ public sealed partial class MainWindow : Window
 
         var fontSizePreviewText = new TextBlock
         {
-            Text = "預覽文字：範例資料夾 / Report.txt",
+            Text = "預覽：範例資料夾 / Report.txt",
             FontSize = ViewModel.Settings.DisplayFontSize,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Opacity = 0.85
@@ -1523,6 +1580,7 @@ public sealed partial class MainWindow : Window
             TickFrequency = 1,
             TickPlacement = Microsoft.UI.Xaml.Controls.Primitives.TickPlacement.BottomRight,
             Value = ViewModel.Settings.DisplayFontSize,
+            Margin = new Thickness(0, -4, 0, -4),
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(fontSizeSlider, "顯示字型大小");
@@ -1543,12 +1601,13 @@ public sealed partial class MainWindow : Window
 
         var fontSizeHintText = new TextBlock
         {
-            Text = "快捷鍵：Ctrl + / Ctrl - / Ctrl + 滑鼠滾輪調整大小，Ctrl + 0 還原預設",
+            Text = "Ctrl + / - / 滑鼠滾輪調整大小，Ctrl + 0 還原預設",
             FontSize = 11,
+            TextWrapping = TextWrapping.Wrap,
             Opacity = 0.7
         };
 
-        var fontSizeSection = new StackPanel { Spacing = 4 };
+        var fontSizeSection = new StackPanel { Spacing = 2 };
         fontSizeSection.Children.Add(fontSizeHeaderGrid);
         fontSizeSection.Children.Add(fontSizeSlider);
         fontSizeSection.Children.Add(fontSizePreviewText);
@@ -1556,9 +1615,9 @@ public sealed partial class MainWindow : Window
 
         var systemMenuSummary = new TextBlock
         {
-            Text = $"目前已啟用：目錄 {ViewModel.Settings.FolderSystemMenuItems.Count} 項、檔案 {ViewModel.Settings.FileSystemMenuItems.Count} 項",
-            FontSize = 12,
-            Opacity = 0.8
+            Text = $"已啟用：目錄 {ViewModel.Settings.FolderSystemMenuItems.Count} 項、檔案 {ViewModel.Settings.FileSystemMenuItems.Count} 項",
+            FontSize = 11,
+            Opacity = 0.78
         };
 
         var openSystemMenuConfig = false;
@@ -1566,8 +1625,11 @@ public sealed partial class MainWindow : Window
 
         var configureSystemMenuButton = new Button
         {
-            Content = "設定目錄與檔案第一層系統選項...",
-            HorizontalAlignment = HorizontalAlignment.Stretch
+            Content = "設定...",
+            Padding = new Thickness(12, 4, 12, 4),
+            MinHeight = 28,
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(configureSystemMenuButton, "設定目錄與檔案第一層系統選項");
         configureSystemMenuButton.Click += (_, _) =>
@@ -1576,32 +1638,44 @@ public sealed partial class MainWindow : Window
             settingsDialog?.Hide();
         };
 
-        var systemMenuSection = new StackPanel { Spacing = 4 };
-        systemMenuSection.Children.Add(new TextBlock { Text = "右鍵選單第一層系統選項" });
-        systemMenuSection.Children.Add(systemMenuSummary);
+        var systemMenuTextStack = new StackPanel
+        {
+            Spacing = 0,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        systemMenuTextStack.Children.Add(new TextBlock { Text = "右鍵選單第一層系統選項", FontSize = 13 });
+        systemMenuTextStack.Children.Add(systemMenuSummary);
+
+        var systemMenuSection = new Grid { ColumnSpacing = 8 };
+        systemMenuSection.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        systemMenuSection.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(systemMenuTextStack, 0);
+        Grid.SetColumn(configureSystemMenuButton, 1);
+        systemMenuSection.Children.Add(systemMenuTextStack);
         systemMenuSection.Children.Add(configureSystemMenuButton);
 
         var panel = new StackPanel
         {
-            Spacing = 12,
-            MinWidth = 360,
-            Margin = new Thickness(0, 0, 20, 0)
+            Spacing = 8,
+            MinWidth = 420,
+            Margin = new Thickness(0, 0, 12, 0)
         };
-        panel.Children.Add(displayModeCombo);
-        panel.Children.Add(themeCombo);
+        panel.Children.Add(appearanceGrid);
+        panel.Children.Add(CreateSettingsDivider());
         panel.Children.Add(fontSizeSection);
-        panel.Children.Add(hiddenToggle);
+        panel.Children.Add(CreateSettingsDivider());
+        panel.Children.Add(hiddenRow);
         panel.Children.Add(columnsSection);
-        panel.Children.Add(new Border { Height = 1, Opacity = 0.2 });
+        panel.Children.Add(CreateSettingsDivider());
         panel.Children.Add(systemMenuSection);
-        panel.Children.Add(new Border { Height = 1, Opacity = 0.2 });
+        panel.Children.Add(CreateSettingsDivider());
         panel.Children.Add(BuildAboutSection());
 
         var availableHeight = RootGrid.ActualHeight > 0 ? RootGrid.ActualHeight : 720;
         var panelScrollViewer = new ScrollViewer
         {
             Content = panel,
-            MaxHeight = Math.Max(240, availableHeight - 220),
+            MaxHeight = Math.Max(240, availableHeight - 160),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
