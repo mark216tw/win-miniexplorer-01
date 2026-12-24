@@ -4,6 +4,25 @@
 
 ---
 
+## 2026-12-24 - v1.6.4
+
+### 目標
+支援點擊已選取檔案後再點擊一次（慢速雙擊）直接於介面上原地重新命名檔案／資料夾。
+
+### 變更
+- `Views/Controls/ExplorerPaneControl.xaml`：於清單與縮圖範本的檔名 `TextBlock` 標記 `Tag="ItemNameText"`，並於 `FileListArea` 新增原地重新命名覆蓋層（`InlineRenameCanvas` / `InlineRenameTextBox`）。
+- `Views/Controls/ExplorerPaneControl.xaml.cs`：新增 `InlineRenameHandler`、以 `GetDoubleClickTime()` 控制延遲觸發的慢速雙擊偵測（避免與雙擊開啟、拖曳、框選衝突）、詳細資料／縮圖兩種檢視的覆蓋層定位、自動選取主檔名（保留副檔名）、`Enter`／`LostFocus` 送出、`Escape` 取消，以及捲動／切換選取／重新整理／切換檢視模式時自動收合。
+- `Views/MainWindow.xaml.cs`：抽出共用的 `CommitRenameAsync` 並綁定至 `InlineRenameHandler`；於 `F2` 快捷鍵加入 `!isTextBox` 防護，避免原地編輯時誤開重新命名對話框。
+- `Directory.Build.props`：版本更新至 `1.6.4`（`FileVersion` 為 `1.6.4.0`，`AssemblyVersion` 維持 `1.6.0.0`）。
+
+### 問題與解法
+- WinUI 3 `Tapped` 在 `SelectionChanged` 之後才觸發，若在 `Tapped` 內判斷是否已選取會誤判第一次點擊 → 改於 `PointerPressed`（`handledEventsToo: true`）記錄已為唯一選取項目的候選項目，於未拖曳的 `PointerReleased` 啟動延遲計時器，並在 `DoubleTapped`、`DragItemsStarting`、`SelectionChanged` 時取消。
+
+### 待辦／已知限制
+- 僅支援 Windows 11（x64／ARM64）。
+
+---
+
 ## 2026-12-24 - v1.6.3
 
 ### 目標

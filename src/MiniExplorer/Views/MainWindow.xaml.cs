@@ -376,6 +376,7 @@ public sealed partial class MainWindow : Window
         paneControl.FilesDropped += async (_, drop) => await HandleFilesDroppedAsync(paneControl, drop.Paths, drop.Destination, drop.IsMove);
         paneControl.ColumnWidthsChanged += async (_, _) => await ViewModel.SaveSettingsAsync();
         paneControl.FirstLevelSystemMenuProvider = ResolveFirstLevelSystemMenu;
+        paneControl.InlineRenameHandler = (item, newName) => CommitRenameAsync(paneControl, item, newName);
     }
 
     private (IShellContextMenuSession? Session, IReadOnlyList<ShellMenuItemInfo> MatchedItems, IntPtr OwnerHwnd)
@@ -966,23 +967,37 @@ public sealed partial class MainWindow : Window
         }
 
         var newName = inputBox.Text.Trim();
-        if (!PathHelper.IsValidFileName(newName))
+        await CommitRenameAsync(paneControl, item, newName);
+    }
+
+    private async Task<bool> CommitRenameAsync(ExplorerPaneControl paneControl, FileSystemItem item, string newName)
+    {
+        var trimmed = newName.Trim();
+        if (string.Equals(trimmed, item.Name, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (!PathHelper.IsValidFileName(trimmed))
         {
             ViewModel.ShowBanner("檔名無效或包含不允許字元。");
-            return;
+            return false;
         }
 
         try
         {
-            await _fileOperationService.RenameItemAsync(item.FullPath, newName);
+            await _fileOperationService.RenameItemAsync(item.FullPath, trimmed);
             if (paneControl.Pane?.SelectedTab is not null)
             {
                 await paneControl.Pane.SelectedTab.RefreshAsync();
             }
+
+            return true;
         }
         catch (Exception ex)
         {
             ViewModel.ShowBanner($"重新命名失敗：{ex.Message}");
+            return false;
         }
     }
 
@@ -1451,7 +1466,7 @@ public sealed partial class MainWindow : Window
                 await RunSafeAsync(() => HandleOpenItemAsync(activePaneControl, selected[0]), "開啟項目");
             }
         }
-        else if (e.Key == VirtualKey.F2)
+        else if (e.Key == VirtualKey.F2 && !isTextBox)
         {
             var selected = activePaneControl.GetSelectedItems();
             if (selected.Count == 1)

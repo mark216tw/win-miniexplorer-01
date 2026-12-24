@@ -419,6 +419,7 @@
                                     </Grid>
                                     <TextBlock
                                         Grid.Column="1"
+                                        Tag="ItemNameText"
                                         Text="{x:Bind Name}"
                                         Style="{StaticResource CompactBodyTextStyle}"
                                         FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}" />
@@ -490,6 +491,7 @@
                                         Visibility="{x:Bind Icon, Mode=OneWay, Converter={StaticResource NullToVisibilityConverter}}" />
                                 </Grid>
                                 <TextBlock
+                                    Tag="ItemNameText"
                                     Text="{x:Bind Name}"
                                     FontSize="{Binding ThumbnailFontSize, Source={StaticResource SharedTypography}}"
                                     MaxLines="2"
@@ -519,6 +521,23 @@
                             BorderThickness="1"
                             CornerRadius="2" />
                     </Grid>
+                </Canvas>
+
+                <!-- Inline Rename Overlay -->
+                <Canvas
+                    x:Name="InlineRenameCanvas"
+                    Visibility="Collapsed">
+                    <TextBox
+                        x:Name="InlineRenameTextBox"
+                        MinHeight="20"
+                        MinWidth="60"
+                        Padding="4,1"
+                        FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}"
+                        CornerRadius="2"
+                        BorderThickness="1"
+                        AutomationProperties.Name="重新命名輸入框"
+                        KeyDown="OnInlineRenameTextBoxKeyDown"
+                        LostFocus="OnInlineRenameTextBoxLostFocus" />
                 </Canvas>
 
                 <!-- Loading indicator -->
