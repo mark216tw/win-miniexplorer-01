@@ -84,11 +84,11 @@
                     </StackPanel>
                 </Button>
                 <Button
-                    x:Uid="Toolbar_ViewMode"
-                    AutomationProperties.Name="切換檢視模式"
+                    AutomationProperties.Name="{x:Bind ViewModel.ViewModeToolTip, Mode=OneWay}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.ViewModeToolTip, Mode=OneWay}"
                     Style="{StaticResource CompactIconButtonStyle}"
                     Click="OnToggleViewModeClick">
-                    <FontIcon Glyph="&#xE8FD;" FontSize="16" />
+                    <FontIcon Glyph="{x:Bind ViewModel.ViewModeIconGlyph, Mode=OneWay}" FontSize="16" />
                 </Button>
                 <ToggleButton
                     x:Uid="Toolbar_HiddenFiles"
@@ -183,6 +183,15 @@
                 <AppBarSeparator Margin="2,0" />
 
                 <ToggleButton
+                    x:Name="SidebarToggleButton"
+                    AutomationProperties.Name="顯示／隱藏側邊欄"
+                    ToolTipService.ToolTip="顯示／隱藏側邊欄 (Ctrl+B)"
+                    Style="{StaticResource CompactToggleButtonStyle}"
+                    IsChecked="{x:Bind ViewModel.IsSidebarVisible, Mode=OneWay}"
+                    Click="OnToggleSidebarClick">
+                    <FontIcon Glyph="&#xE89F;" FontSize="16" />
+                </ToggleButton>
+                <ToggleButton
                     x:Uid="Toolbar_PreviewPane"
                     AutomationProperties.Name="切換預覽窗格"
                     Style="{StaticResource CompactToggleButtonStyle}"
@@ -202,11 +211,13 @@
 
         <!-- Compact Bookmarks Bar -->
         <Border
+            x:Name="BookmarksBarBorder"
             Grid.Row="2"
             Padding="8,2"
             Background="{ThemeResource AppSurfaceBrush}"
             BorderBrush="{ThemeResource AppBorderBrush}"
-            BorderThickness="0,0,0,1">
+            BorderThickness="0,0,0,1"
+            Visibility="Collapsed">
             <ScrollViewer
                 HorizontalScrollBarVisibility="Auto"
                 VerticalScrollBarVisibility="Disabled"
@@ -247,7 +258,7 @@
         <Grid Grid.Row="3" Padding="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="SidebarColumn" Width="204" MinWidth="140" />
-                <ColumnDefinition Width="6" />
+                <ColumnDefinition x:Name="SidebarResizeGripColumn" Width="6" />
                 <ColumnDefinition x:Name="LeftPaneColumn" Width="*" MinWidth="120" />
                 <ColumnDefinition x:Name="LeftRightResizeGripColumn" Width="0" />
                 <ColumnDefinition x:Name="RightPaneColumn" Width="0" />
@@ -259,6 +270,7 @@
 
             <!-- Left Compact Folder Tree -->
             <Border
+                x:Name="SidebarBorder"
                 Grid.Column="0"
                 Style="{StaticResource CompactCardBorderStyle}"
                 Padding="4">

@@ -205,6 +205,45 @@ public sealed class ExplorerTabViewModelTests : IDisposable
         Assert.Equal(FileSortDirection.Ascending, tab.SortDirection);
     }
 
+    [Fact]
+    public async Task NavigateToAnotherDirectory_ClearsFilterTextAndShowsAllItems()
+    {
+        File.WriteAllText(Path.Combine(_subDir, "inside_a.txt"), "a");
+        File.WriteAllText(Path.Combine(_subDir, "inside_b.txt"), "b");
+
+        using var tab = new ExplorerTabViewModel(_fs, null, NullLogger.Instance);
+        await tab.NavigateAsync(_root);
+
+        tab.FilterText = "Sub";
+        Assert.Single(tab.Items);
+        Assert.Equal("SubFolder", tab.Items[0].Name);
+
+        var eventCount = 0;
+        tab.Items.CollectionChanged += (_, _) => eventCount++;
+
+        await tab.NavigateAsync(_subDir);
+
+        Assert.Equal(string.Empty, tab.FilterText);
+        Assert.Equal(2, tab.Items.Count);
+        Assert.Equal(1, eventCount);
+    }
+
+    [Fact]
+    public async Task RefreshSameDirectory_PreservesFilterText()
+    {
+        using var tab = new ExplorerTabViewModel(_fs, null, NullLogger.Instance);
+        await tab.NavigateAsync(_root);
+
+        tab.FilterText = "zeta";
+        Assert.Single(tab.Items);
+
+        await tab.RefreshAsync();
+
+        Assert.Equal("zeta", tab.FilterText);
+        Assert.Single(tab.Items);
+        Assert.Equal("zeta.log", tab.Items[0].Name);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root))

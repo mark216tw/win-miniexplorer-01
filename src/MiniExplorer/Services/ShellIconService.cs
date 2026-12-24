@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Com.MiniExplorer.Helpers;
 using Com.MiniExplorer.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml.Media;
@@ -18,7 +19,9 @@ public sealed class ShellIconService : IShellIconService
     };
 
     private readonly ILogger<ShellIconService> _logger;
-    private readonly ConcurrentDictionary<string, ImageSource> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, ImageSource> _sharedIconCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly LruCache<string, ImageSource> _uniqueIconCache = new(MaxCacheEntries, StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Task<ImageSource?>> _inFlight = new(StringComparer.OrdinalIgnoreCase);
 
     public ShellIconService(ILogger<ShellIconService> logger)
     {
@@ -27,56 +30,90 @@ public sealed class ShellIconService : IShellIconService
 
     public ImageSource? TryGetCachedIcon(FileSystemItem item, bool large)
     {
-        var cacheKey = BuildCacheKey(item, large);
-        return _cache.TryGetValue(cacheKey, out var cached) ? cached : null;
+        var (cacheKey, isShared) = BuildCacheKey(item, large);
+        return TryGetFromCache(cacheKey, isShared);
     }
 
-    public async Task<ImageSource?> GetIconAsync(
+    public Task<ImageSource?> GetIconAsync(
         FileSystemItem item,
         bool large,
         CancellationToken cancellationToken = default)
     {
-        var cacheKey = BuildCacheKey(item, large);
-        if (_cache.TryGetValue(cacheKey, out var cached))
+        var (cacheKey, isShared) = BuildCacheKey(item, large);
+        var cached = TryGetFromCache(cacheKey, isShared);
+        if (cached is not null)
         {
-            return cached;
+            return Task.FromResult<ImageSource?>(cached);
+        }
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromResult<ImageSource?>(null);
+        }
+
+        var sharedTask = _inFlight.GetOrAdd(
+            cacheKey,
+            _ => LoadAndCacheIconAsync(cacheKey, isShared, item.FullPath, item.IsDirectory, large));
+
+        return AwaitWithCancellationAsync(sharedTask, cancellationToken);
+    }
+
+    private ImageSource? TryGetFromCache(string cacheKey, bool isShared)
+    {
+        if (isShared)
+        {
+            return _sharedIconCache.TryGetValue(cacheKey, out var shared) ? shared : null;
+        }
+
+        return _uniqueIconCache.TryGet(cacheKey, out var unique) ? unique : null;
+    }
+
+    private static async Task<ImageSource?> AwaitWithCancellationAsync(
+        Task<ImageSource?> sharedTask,
+        CancellationToken cancellationToken)
+    {
+        if (!cancellationToken.CanBeCanceled)
+        {
+            return await sharedTask;
         }
 
         try
         {
-            var size = large ? 64u : 24u;
-            var fullPath = item.FullPath;
-            var isDirectory = item.IsDirectory;
+            return await sharedTask.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+    }
 
-            // Offload filesystem checks and Shell thumbnail extraction to a background thread.
+    private async Task<ImageSource?> LoadAndCacheIconAsync(
+        string cacheKey,
+        bool isShared,
+        string fullPath,
+        bool isDirectory,
+        bool large)
+    {
+        try
+        {
+            var size = large ? 64u : 24u;
+
+            // Offload Shell thumbnail extraction to a background thread without a redundant Exists() stat.
             var thumbnail = await Task.Run(async () =>
             {
-                cancellationToken.ThrowIfCancellationRequested();
-
                 if (isDirectory)
                 {
-                    if (!Directory.Exists(fullPath))
-                    {
-                        return null;
-                    }
-
-                    var folder = await StorageFolder.GetFolderFromPathAsync(fullPath).AsTask(cancellationToken).ConfigureAwait(false);
-                    return await folder.GetThumbnailAsync(ThumbnailMode.SingleItem, size).AsTask(cancellationToken).ConfigureAwait(false);
+                    var folder = await StorageFolder.GetFolderFromPathAsync(fullPath).AsTask().ConfigureAwait(false);
+                    return await folder.GetThumbnailAsync(ThumbnailMode.SingleItem, size).AsTask().ConfigureAwait(false);
                 }
 
-                if (!File.Exists(fullPath))
-                {
-                    return null;
-                }
-
-                var file = await StorageFile.GetFileFromPathAsync(fullPath).AsTask(cancellationToken).ConfigureAwait(false);
+                var file = await StorageFile.GetFileFromPathAsync(fullPath).AsTask().ConfigureAwait(false);
                 var mode = large ? ThumbnailMode.PicturesView : ThumbnailMode.ListView;
-                return await file.GetThumbnailAsync(mode, size).AsTask(cancellationToken).ConfigureAwait(false);
-            }, cancellationToken);
+                return await file.GetThumbnailAsync(mode, size).AsTask().ConfigureAwait(false);
+            });
 
-            if (thumbnail is null || cancellationToken.IsCancellationRequested)
+            if (thumbnail is null)
             {
-                thumbnail?.Dispose();
                 return null;
             }
 
@@ -85,39 +122,42 @@ public sealed class ShellIconService : IShellIconService
                 var bitmap = new BitmapImage();
                 await bitmap.SetSourceAsync(thumbnail);
 
-                if (_cache.Count >= MaxCacheEntries)
+                if (isShared)
                 {
-                    _cache.Clear();
+                    _sharedIconCache[cacheKey] = bitmap;
+                }
+                else
+                {
+                    _uniqueIconCache.Set(cacheKey, bitmap);
                 }
 
-                _cache.TryAdd(cacheKey, bitmap);
                 return bitmap;
             }
         }
-        catch (OperationCanceledException)
-        {
-            return null;
-        }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "取得系統圖示失敗：{Path}", item.FullPath);
+            _logger.LogDebug(ex, "取得系統圖示失敗：{Path}", fullPath);
             return null;
+        }
+        finally
+        {
+            _inFlight.TryRemove(cacheKey, out _);
         }
     }
 
-    private static string BuildCacheKey(FileSystemItem item, bool large)
+    private static (string Key, bool IsShared) BuildCacheKey(FileSystemItem item, bool large)
     {
         var sizeTag = large ? "L" : "S";
         if (item.IsDirectory)
         {
-            return $"DIR:{sizeTag}";
+            return ($"DIR:{sizeTag}", true);
         }
 
         if (UniqueIconExtensions.Contains(item.Extension))
         {
-            return $"FILE:{sizeTag}:{item.FullPath}";
+            return ($"FILE:{sizeTag}:{item.FullPath}:{item.DateModified.Ticks}", false);
         }
 
-        return $"EXT:{sizeTag}:{item.Extension}";
+        return ($"EXT:{sizeTag}:{item.Extension}", true);
     }
 }

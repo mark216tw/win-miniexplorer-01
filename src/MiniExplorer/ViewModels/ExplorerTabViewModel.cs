@@ -23,6 +23,8 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _iconCts;
     private IDisposable? _directoryWatcher;
     private string? _watchedPath;
+    private bool _suppressFilterApply;
+    private bool _isDirty;
     private bool _disposed;
 
     public ExplorerTabViewModel(
@@ -81,6 +83,12 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsEmpty { get; set; }
 
+    public bool HasActiveFilter => !string.IsNullOrWhiteSpace(FilterText);
+
+    public string EmptyStateText => HasActiveFilter
+        ? "找不到符合篩選條件的項目"
+        : "這個資料夾是空的";
+
     [ObservableProperty]
     public partial bool HasError { get; set; }
 
@@ -114,9 +122,23 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SortAscending));
     }
 
+    partial void OnIsSelectedChanged(bool value)
+    {
+        if (value && _isDirty && !_disposed && !string.IsNullOrWhiteSpace(CurrentPath))
+        {
+            _isDirty = false;
+            _ = LoadDirectoryInternalAsync(CurrentPath, isSilentRefresh: true);
+        }
+    }
+
     partial void OnFilterTextChanged(string value)
     {
-        ApplyFilterAndSort();
+        OnPropertyChanged(nameof(HasActiveFilter));
+        OnPropertyChanged(nameof(EmptyStateText));
+        if (!_suppressFilterApply)
+        {
+            ApplyFilterAndSort();
+        }
     }
 
     partial void OnShowHiddenFilesChanged(bool value)
@@ -276,6 +298,7 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
         var token = cts.Token;
 
         var isSameDirectory = string.Equals(CurrentPath, path, StringComparison.OrdinalIgnoreCase);
+        _isDirty = false;
 
         if (!isSilentRefresh)
         {
@@ -289,7 +312,7 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
         try
         {
             var showHidden = ShowHiddenFiles;
-            var filterText = FilterText;
+            var filterText = isSameDirectory ? FilterText : string.Empty;
             var rememberedSort = !isSameDirectory && _directorySortService is not null
                 ? _directorySortService.GetSortPreference(path)
                 : null;
@@ -332,6 +355,19 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
                 SelectedItem = null;
                 SelectedCount = 0;
                 SelectedBytes = 0;
+
+                if (!string.IsNullOrEmpty(FilterText))
+                {
+                    _suppressFilterApply = true;
+                    try
+                    {
+                        FilterText = string.Empty;
+                    }
+                    finally
+                    {
+                        _suppressFilterApply = false;
+                    }
+                }
 
                 if (rememberedSort is not null)
                 {
@@ -491,60 +527,82 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
             }
         }
 
-        var incomingKeys = new HashSet<(string Path, string Name, bool IsDirectory)>(result.Count);
+        var incomingKeys = new HashSet<ItemKey>(result.Count, ItemKeyComparer.Instance);
         foreach (var item in result)
         {
-            incomingKeys.Add((item.FullPath.ToUpperInvariant(), item.Name, item.IsDirectory));
+            incomingKeys.Add(CreateItemKey(item));
         }
 
         for (var i = Items.Count - 1; i >= 0; i--)
         {
-            var existing = Items[i];
-            if (!incomingKeys.Contains((existing.FullPath.ToUpperInvariant(), existing.Name, existing.IsDirectory)))
+            if (!incomingKeys.Contains(CreateItemKey(Items[i])))
             {
                 Items.RemoveAt(i);
             }
         }
 
+        var existingKeys = new Dictionary<ItemKey, FileSystemItem>(Items.Count, ItemKeyComparer.Instance);
+        foreach (var existing in Items)
+        {
+            existingKeys.TryAdd(CreateItemKey(existing), existing);
+        }
+
         for (var targetIndex = 0; targetIndex < result.Count; targetIndex++)
         {
             var desired = result[targetIndex];
-            if (targetIndex < Items.Count &&
-                string.Equals(Items[targetIndex].FullPath, desired.FullPath, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(Items[targetIndex].Name, desired.Name, StringComparison.Ordinal) &&
-                Items[targetIndex].IsDirectory == desired.IsDirectory)
+            var desiredKey = CreateItemKey(desired);
+            if (targetIndex < Items.Count && ItemKeyComparer.Instance.Equals(CreateItemKey(Items[targetIndex]), desiredKey))
             {
                 Items[targetIndex].UpdateMetadataFrom(desired);
                 continue;
             }
 
-            var existingIndex = -1;
-            for (var j = targetIndex + 1; j < Items.Count; j++)
+            if (existingKeys.TryGetValue(desiredKey, out var existingItem))
             {
-                if (string.Equals(Items[j].FullPath, desired.FullPath, StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(Items[j].Name, desired.Name, StringComparison.Ordinal) &&
-                    Items[j].IsDirectory == desired.IsDirectory)
+                var existingIndex = -1;
+                for (var j = targetIndex + 1; j < Items.Count; j++)
                 {
-                    existingIndex = j;
-                    break;
+                    if (ReferenceEquals(Items[j], existingItem))
+                    {
+                        existingIndex = j;
+                        break;
+                    }
+                }
+
+                if (existingIndex >= 0)
+                {
+                    // Avoid ObservableCollection.Move because WinUI 3 ListView/GridView can throw E_INVALIDARG on Move notifications.
+                    Items.RemoveAt(existingIndex);
+                    Items.Insert(targetIndex, existingItem);
+                    existingItem.UpdateMetadataFrom(desired);
+                    continue;
                 }
             }
 
-            if (existingIndex >= 0)
-            {
-                // Avoid ObservableCollection.Move because WinUI 3 ListView/GridView can throw E_INVALIDARG on Move notifications.
-                var existingItem = Items[existingIndex];
-                Items.RemoveAt(existingIndex);
-                Items.Insert(targetIndex, existingItem);
-                existingItem.UpdateMetadataFrom(desired);
-            }
-            else
-            {
-                Items.Insert(targetIndex, desired);
-            }
+            Items.Insert(targetIndex, desired);
         }
 
         return true;
+    }
+
+    private readonly record struct ItemKey(string FullPath, string Name, bool IsDirectory);
+
+    private static ItemKey CreateItemKey(FileSystemItem item) => new(item.FullPath, item.Name, item.IsDirectory);
+
+    private sealed class ItemKeyComparer : IEqualityComparer<ItemKey>
+    {
+        public static readonly ItemKeyComparer Instance = new();
+
+        public bool Equals(ItemKey x, ItemKey y) =>
+            x.IsDirectory == y.IsDirectory &&
+            string.Equals(x.Name, y.Name, StringComparison.Ordinal) &&
+            string.Equals(x.FullPath, y.FullPath, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode(ItemKey obj) =>
+            HashCode.Combine(
+                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.FullPath),
+                StringComparer.Ordinal.GetHashCode(obj.Name),
+                obj.IsDirectory);
     }
 
     private void UpdateBreadcrumbs(string path)
@@ -597,10 +655,19 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
 
             _uiDispatch(() =>
             {
-                if (!_disposed && string.Equals(CurrentPath, path, StringComparison.OrdinalIgnoreCase))
+                if (_disposed || !string.Equals(CurrentPath, path, StringComparison.OrdinalIgnoreCase))
                 {
-                    _ = LoadDirectoryInternalAsync(CurrentPath, isSilentRefresh: true);
+                    return;
                 }
+
+                // Defer background refreshes until the user switches back to this tab.
+                if (!IsSelected)
+                {
+                    _isDirty = true;
+                    return;
+                }
+
+                _ = LoadDirectoryInternalAsync(CurrentPath, isSilentRefresh: true);
             });
         });
     }
@@ -647,6 +714,7 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
             await Task.Yield();
 
             var syncBatchCount = 0;
+            var uncachedItems = new List<FileSystemItem>();
             foreach (var item in items)
             {
                 if (token.IsCancellationRequested || _disposed)
@@ -671,24 +739,54 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
                     continue;
                 }
 
-                syncBatchCount = 0;
+                uncachedItems.Add(item);
+            }
+
+            if (uncachedItems.Count == 0 || token.IsCancellationRequested || _disposed)
+            {
+                return;
+            }
+
+            const int MaxConcurrentIconLoads = 4;
+            using var semaphore = new SemaphoreSlim(MaxConcurrentIconLoads, MaxConcurrentIconLoads);
+            var tasks = uncachedItems.Select(async item =>
+            {
                 try
                 {
+                    await semaphore.WaitAsync(token);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+
+                try
+                {
+                    if (token.IsCancellationRequested || _disposed)
+                    {
+                        return;
+                    }
+
                     var icon = await _shellIconService.GetIconAsync(item, large, token);
-                    if (icon is not null && !token.IsCancellationRequested)
+                    if (icon is not null && !token.IsCancellationRequested && !_disposed)
                     {
                         item.Icon = icon;
                     }
                 }
                 catch (OperationCanceledException)
                 {
-                    return;
                 }
                 catch (Exception ex)
                 {
                     _logger.LogDebug(ex, "延遲載入圖示略過：{Path}", item.FullPath);
                 }
-            }
+                finally
+                {
+                    semaphore.Release();
+                }
+            });
+
+            await Task.WhenAll(tasks);
         }
         finally
         {

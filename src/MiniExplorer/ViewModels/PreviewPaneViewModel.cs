@@ -7,6 +7,8 @@ namespace Com.MiniExplorer.ViewModels;
 
 public sealed partial class PreviewPaneViewModel : ObservableObject, IDisposable
 {
+    public static readonly TimeSpan DefaultSelectionDebounceDelay = TimeSpan.FromMilliseconds(120);
+
     private readonly IFilePreviewService _previewService;
     private readonly ILogger<PreviewPaneViewModel> _logger;
     private CancellationTokenSource? _cts;
@@ -19,6 +21,8 @@ public sealed partial class PreviewPaneViewModel : ObservableObject, IDisposable
         _previewService = previewService;
         _logger = logger;
     }
+
+    public TimeSpan SelectionDebounceDelay { get; set; } = DefaultSelectionDebounceDelay;
 
     [ObservableProperty]
     public partial bool IsVisible { get; set; }
@@ -73,6 +77,11 @@ public sealed partial class PreviewPaneViewModel : ObservableObject, IDisposable
         IsLoading = true;
         try
         {
+            if (SelectionDebounceDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(SelectionDebounceDelay, token);
+            }
+
             var data = await _previewService.LoadPreviewAsync(item, token);
             if (!token.IsCancellationRequested)
             {

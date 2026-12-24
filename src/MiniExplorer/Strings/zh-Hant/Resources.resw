@@ -63,5 +63,18 @@
   <data name="Dialog_Cancel" xml:space="preserve"><value>取消</value></data>
   <data name="Dialog_Ok" xml:space="preserve"><value>確定</value></data>
   <data name="Dialog_Close" xml:space="preserve"><value>關閉</value></data>
+  <data name="Dialog_Create" xml:space="preserve"><value>建立</value></data>
+  <data name="Dialog_Save" xml:space="preserve"><value>儲存</value></data>
+  <data name="Rename_Title" xml:space="preserve"><value>重新命名</value></data>
+  <data name="RenameBookmark_Title" xml:space="preserve"><value>重新命名書籤</value></data>
+  <data name="NewFolder_Title" xml:space="preserve"><value>新增資料夾</value></data>
+  <data name="NewFile_Title" xml:space="preserve"><value>新增空白檔案</value></data>
+  <data name="CompressZip_Title" xml:space="preserve"><value>壓縮成 ZIP 檔案</value></data>
+  <data name="CompressZip_Primary" xml:space="preserve"><value>壓縮</value></data>
+  <data name="ImportBookmarks_Title" xml:space="preserve"><value>匯入書籤</value></data>
+  <data name="ImportBookmarks_Content" xml:space="preserve"><value>請選擇書籤匯入方式：</value></data>
+  <data name="ImportBookmarks_Merge" xml:space="preserve"><value>合併至現有書籤</value></data>
+  <data name="ImportBookmarks_Replace" xml:space="preserve"><value>取代全部書籤</value></data>
+  <data name="SystemMenuSettings_Title" xml:space="preserve"><value>右鍵選單第一層系統選項設定</value></data>
   <data name="Pane_Close.ToolTipService.ToolTip" xml:space="preserve"><value>關閉此窗格</value></data>
 </root>

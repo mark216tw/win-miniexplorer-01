@@ -28,6 +28,8 @@ public sealed class AppSettings
 
     public bool IsPreviewPaneVisible { get; set; }
 
+    public bool IsSidebarVisible { get; set; } = true;
+
     public bool ShowHiddenFiles { get; set; }
 
     public FileViewMode DefaultViewMode { get; set; } = FileViewMode.Details;

@@ -29,6 +29,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private Action<Action>? _uiDispatch;
     private CancellationTokenSource? _bannerDismissCts;
     private CancellationTokenSource? _driveSpaceCts;
+    private CancellationTokenSource? _saveSettingsCts;
     private string? _lastDriveSpacePath;
     private bool _isInitialized;
     private bool _disposed;
@@ -69,7 +70,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ActivePane = LeftPane;
         LeftPane.IsActive = true;
 
-        BookmarksBar.BookmarksChanged += (_, _) => _ = SaveSettingsAsync();
+        BookmarksBar.BookmarksChanged += OnBookmarksChanged;
         _directorySortService.PreferenceChanged += OnDirectorySortPreferenceChanged;
         Settings.SettingsChanged += OnSettingsViewModelChanged;
     }
@@ -106,6 +107,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public partial bool IsPreviewPaneVisible { get; set; }
 
     [ObservableProperty]
+    public partial bool IsSidebarVisible { get; set; } = true;
+
+    [ObservableProperty]
     public partial double SidebarWidth { get; set; } = 204;
 
     [ObservableProperty]
@@ -124,7 +128,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public partial bool ShowHiddenFiles { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ViewModeIconGlyph))]
+    [NotifyPropertyChangedFor(nameof(ViewModeToolTip))]
     public partial FileViewMode CurrentViewMode { get; set; } = FileViewMode.Details;
+
+    public string ViewModeIconGlyph => CurrentViewMode == FileViewMode.Thumbnails ? "\uE8A9" : "\uE8FD";
+
+    public string ViewModeToolTip => CurrentViewMode == FileViewMode.Thumbnails
+        ? "檢視模式：縮圖（點擊切換為詳細資料）"
+        : "檢視模式：詳細資料（點擊切換為縮圖）";
 
     [ObservableProperty]
     public partial string StatusText { get; set; } = "就緒";
@@ -152,6 +164,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ExplorerTabViewModel? ActiveTab => ActivePane.SelectedTab;
 
     public TimeSpan BannerAutoHideDelay { get; set; } = DefaultBannerAutoHideDelay;
+
+    public TimeSpan SaveSettingsDebounceDelay { get; set; } = TimeSpan.FromMilliseconds(200);
 
     private ExplorerPaneViewModel CreatePane(string paneId, Action<Action>? uiDispatch)
     {
@@ -212,18 +226,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ThirdPane.DefaultViewMode = _settings.DefaultViewMode;
 
         var paneCount = _settings.ResolvePaneCount();
-        await FolderTree.InitializeAsync();
-        await LeftPane.RestoreSessionAsync(_settings.LeftPaneTabs, _settings.LeftActiveTabIndex);
+        var startupTasks = new List<Task>
+        {
+            FolderTree.InitializeAsync(),
+            LeftPane.RestoreSessionAsync(_settings.LeftPaneTabs, _settings.LeftActiveTabIndex)
+        };
 
         if (paneCount >= 2 || _settings.RightPaneTabs.Count > 0)
         {
-            await RightPane.RestoreSessionAsync(_settings.RightPaneTabs, _settings.RightActiveTabIndex);
+            startupTasks.Add(RightPane.RestoreSessionAsync(_settings.RightPaneTabs, _settings.RightActiveTabIndex));
         }
 
         if (paneCount >= 3 || _settings.ThirdPaneTabs.Count > 0)
         {
-            await ThirdPane.RestoreSessionAsync(_settings.ThirdPaneTabs, _settings.ThirdActiveTabIndex);
+            startupTasks.Add(ThirdPane.RestoreSessionAsync(_settings.ThirdPaneTabs, _settings.ThirdActiveTabIndex));
         }
+
+        await Task.WhenAll(startupTasks);
 
         _isInitialized = true;
         UpdateStatusFromActivePane();
@@ -236,6 +255,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         PaneCount = settings.ResolvePaneCount();
         IsPreviewPaneVisible = settings.IsPreviewPaneVisible;
+        IsSidebarVisible = settings.IsSidebarVisible;
         SidebarWidth = Math.Clamp(settings.SidebarWidth, MinSidebarWidth, MaxSidebarWidth);
         PreviewPaneWidth = Math.Clamp(settings.PreviewPaneWidth, MinPreviewPaneWidth, MaxPreviewPaneWidth);
         LeftPaneWeight = NormalizePaneWeight(settings.LeftPaneWeight);
@@ -417,6 +437,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsPreviewPaneVisible = !IsPreviewPaneVisible;
         PreviewPane.IsVisible = IsPreviewPaneVisible;
         await PreviewPane.UpdateSelectionAsync(ActiveTab?.SelectedItem);
+        await SaveSettingsAsync();
+    }
+
+    [RelayCommand]
+    public async Task ToggleSidebarAsync()
+    {
+        IsSidebarVisible = !IsSidebarVisible;
         await SaveSettingsAsync();
     }
 
@@ -682,13 +709,62 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task SaveSettingsAsync(WindowStateSettings? windowState = null)
     {
-        if (!_isInitialized)
+        if (!_isInitialized || _disposed)
         {
             return;
         }
 
-        PopulateSettings(windowState);
-        await _settingsService.SaveAsync(_settings);
+        // Capture a fresh snapshot on the caller thread so concurrent UI changes never mutate
+        // an instance while it is being serialized on a background thread.
+        var snapshot = CreateSettingsSnapshot(windowState);
+        _settings = snapshot;
+
+        var previous = Interlocked.Exchange(ref _saveSettingsCts, null);
+        if (previous is not null)
+        {
+            try
+            {
+                previous.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            finally
+            {
+                previous.Dispose();
+            }
+        }
+
+        var delay = SaveSettingsDebounceDelay;
+        if (delay <= TimeSpan.Zero)
+        {
+            await _settingsService.SaveAsync(snapshot);
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _saveSettingsCts = cts;
+        var token = cts.Token;
+        try
+        {
+            await Task.Delay(delay, token);
+            if (!token.IsCancellationRequested && !_disposed)
+            {
+                await _settingsService.SaveAsync(snapshot, token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(_saveSettingsCts, cts))
+            {
+                _saveSettingsCts = null;
+            }
+
+            cts.Dispose();
+        }
     }
 
     public void SaveSettingsSync(WindowStateSettings? windowState = null)
@@ -698,39 +774,81 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        PopulateSettings(windowState);
-        _settingsService.Save(_settings);
+        CancelPendingSaveSettings();
+        var snapshot = CreateSettingsSnapshot(windowState);
+        _settings = snapshot;
+        _settingsService.Save(snapshot);
     }
 
-    private void PopulateSettings(WindowStateSettings? windowState)
+    private void CancelPendingSaveSettings()
     {
-        _settings.DisplayMode = Settings.DisplayMode;
-        _settings.ThemePreset = Settings.ThemePreset;
-        _settings.DisplayFontSize = DisplayTypographyViewModel.Normalize(Settings.DisplayFontSize);
-        _settings.ShowHiddenFiles = ShowHiddenFiles;
-        _settings.DefaultViewMode = Settings.DefaultViewMode;
-        _settings.PaneCount = PaneLayout.Normalize(PaneCount);
-        _settings.IsDualPaneEnabled = _settings.PaneCount >= 2;
-        _settings.IsPreviewPaneVisible = IsPreviewPaneVisible;
-        _settings.SidebarWidth = Math.Clamp(SidebarWidth, MinSidebarWidth, MaxSidebarWidth);
-        _settings.PreviewPaneWidth = Math.Clamp(PreviewPaneWidth, MinPreviewPaneWidth, MaxPreviewPaneWidth);
-        _settings.LeftPaneWeight = NormalizePaneWeight(LeftPaneWeight);
-        _settings.RightPaneWeight = NormalizePaneWeight(RightPaneWeight);
-        _settings.ThirdPaneWeight = NormalizePaneWeight(ThirdPaneWeight);
-        _settings.ColumnWidths = ColumnLayout.Export();
-        _settings.Bookmarks = BookmarksBar.Bookmarks.ToList();
-        _settings.DirectorySortPreferences = _directorySortService.Export();
-        _settings.SystemContextMenu = Settings.ExportSystemContextMenuSettings();
-        _settings.LeftPaneTabs = LeftPane.ExportSession();
-        _settings.LeftActiveTabIndex = LeftPane.SelectedTab is null ? 0 : Math.Max(0, LeftPane.Tabs.IndexOf(LeftPane.SelectedTab));
-        _settings.RightPaneTabs = RightPane.ExportSession();
-        _settings.RightActiveTabIndex = RightPane.SelectedTab is null ? 0 : Math.Max(0, RightPane.Tabs.IndexOf(RightPane.SelectedTab));
-        _settings.ThirdPaneTabs = ThirdPane.ExportSession();
-        _settings.ThirdActiveTabIndex = ThirdPane.SelectedTab is null ? 0 : Math.Max(0, ThirdPane.Tabs.IndexOf(ThirdPane.SelectedTab));
-
-        if (windowState is not null)
+        var previous = Interlocked.Exchange(ref _saveSettingsCts, null);
+        if (previous is not null)
         {
-            _settings.WindowState = windowState;
+            try
+            {
+                previous.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            finally
+            {
+                previous.Dispose();
+            }
+        }
+    }
+
+    private AppSettings CreateSettingsSnapshot(WindowStateSettings? windowState)
+    {
+        var existingWindowState = windowState ?? _settings.WindowState;
+        return new AppSettings
+        {
+            DisplayMode = Settings.DisplayMode,
+            ThemePreset = Settings.ThemePreset,
+            DisplayFontSize = DisplayTypographyViewModel.Normalize(Settings.DisplayFontSize),
+            ShowHiddenFiles = ShowHiddenFiles,
+            DefaultViewMode = Settings.DefaultViewMode,
+            PaneCount = PaneLayout.Normalize(PaneCount),
+            IsDualPaneEnabled = PaneLayout.Normalize(PaneCount) >= 2,
+            IsPreviewPaneVisible = IsPreviewPaneVisible,
+            IsSidebarVisible = IsSidebarVisible,
+            SidebarWidth = Math.Clamp(SidebarWidth, MinSidebarWidth, MaxSidebarWidth),
+            PreviewPaneWidth = Math.Clamp(PreviewPaneWidth, MinPreviewPaneWidth, MaxPreviewPaneWidth),
+            LeftPaneWeight = NormalizePaneWeight(LeftPaneWeight),
+            RightPaneWeight = NormalizePaneWeight(RightPaneWeight),
+            ThirdPaneWeight = NormalizePaneWeight(ThirdPaneWeight),
+            ColumnWidths = ColumnLayout.Export(),
+            Bookmarks = BookmarksBar.Bookmarks.Select(b => new BookmarkItem
+            {
+                Id = b.Id,
+                Name = b.Name,
+                Path = b.Path
+            }).ToList(),
+            DirectorySortPreferences = _directorySortService.Export(),
+            SystemContextMenu = Settings.ExportSystemContextMenuSettings(),
+            LeftPaneTabs = LeftPane.ExportSession(),
+            LeftActiveTabIndex = LeftPane.SelectedTab is null ? 0 : Math.Max(0, LeftPane.Tabs.IndexOf(LeftPane.SelectedTab)),
+            RightPaneTabs = RightPane.ExportSession(),
+            RightActiveTabIndex = RightPane.SelectedTab is null ? 0 : Math.Max(0, RightPane.Tabs.IndexOf(RightPane.SelectedTab)),
+            ThirdPaneTabs = ThirdPane.ExportSession(),
+            ThirdActiveTabIndex = ThirdPane.SelectedTab is null ? 0 : Math.Max(0, ThirdPane.Tabs.IndexOf(ThirdPane.SelectedTab)),
+            WindowState = new WindowStateSettings
+            {
+                X = existingWindowState.X,
+                Y = existingWindowState.Y,
+                Width = existingWindowState.Width,
+                Height = existingWindowState.Height,
+                IsMaximized = existingWindowState.IsMaximized
+            }
+        };
+    }
+
+    private void OnBookmarksChanged(object? sender, EventArgs e)
+    {
+        if (_isInitialized)
+        {
+            _ = SaveSettingsAsync();
         }
     }
 
@@ -772,7 +890,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+        BookmarksBar.BookmarksChanged -= OnBookmarksChanged;
         _directorySortService.PreferenceChanged -= OnDirectorySortPreferenceChanged;
+        Settings.SettingsChanged -= OnSettingsViewModelChanged;
+        CancelPendingSaveSettings();
         CancelBannerDismissTimer();
         _driveSpaceCts?.Cancel();
         _driveSpaceCts?.Dispose();

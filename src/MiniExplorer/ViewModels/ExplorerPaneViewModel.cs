@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Com.MiniExplorer.Helpers;
 using Com.MiniExplorer.Models;
 using Com.MiniExplorer.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -185,6 +186,23 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
         await OpenNewTabAsync(path, isLocked: false, selectTab: true);
     }
 
+    public void SelectAdjacentTab(int delta)
+    {
+        if (Tabs.Count <= 1)
+        {
+            return;
+        }
+
+        var currentIndex = SelectedTab is null ? 0 : Tabs.IndexOf(SelectedTab);
+        if (currentIndex < 0)
+        {
+            currentIndex = 0;
+        }
+
+        var nextIndex = ((currentIndex + delta) % Tabs.Count + Tabs.Count) % Tabs.Count;
+        SelectedTab = Tabs[nextIndex];
+    }
+
     public List<TabSessionState> ExportSession()
     {
         return Tabs
@@ -216,13 +234,43 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
             return;
         }
 
+        var tabEntries = new List<(ExplorerTabViewModel Tab, string Path)>(validSessions.Count);
         foreach (var session in validSessions)
         {
-            await OpenNewTabAsync(session.Path, session.IsLocked, selectTab: false);
+            var tab = new ExplorerTabViewModel(
+                _fileSystemService,
+                _shellIconService,
+                _logger,
+                _uiDispatch,
+                _directorySortService)
+            {
+                Title = PathHelper.GetDisplayName(session.Path),
+                IsLocked = session.IsLocked,
+                ShowHiddenFiles = ShowHiddenFiles,
+                ViewMode = DefaultViewMode
+            };
+
+            Tabs.Add(tab);
+            tabEntries.Add((tab, session.Path));
         }
 
         var safeIndex = Math.Clamp(activeIndex, 0, Tabs.Count - 1);
         SelectedTab = Tabs[safeIndex];
+
+        // Start navigating the active tab first, then load the rest concurrently.
+        var navigationTasks = new List<Task>(tabEntries.Count)
+        {
+            tabEntries[safeIndex].Tab.NavigateAsync(tabEntries[safeIndex].Path)
+        };
+        for (var i = 0; i < tabEntries.Count; i++)
+        {
+            if (i != safeIndex)
+            {
+                navigationTasks.Add(tabEntries[i].Tab.NavigateAsync(tabEntries[i].Path));
+            }
+        }
+
+        await Task.WhenAll(navigationTasks);
     }
 
     public void SwapStateWith(ExplorerPaneViewModel other)

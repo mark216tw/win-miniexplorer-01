@@ -100,6 +100,8 @@ public partial class App : Application
         WriteCrashLog("DomainUnhandledException", ex, ex?.Message ?? e.ExceptionObject?.ToString());
     }
 
+    private const long MaxCrashLogBytes = 1024 * 1024;
+
     private static void WriteCrashLog(string source, Exception? exception, string? message)
     {
         try
@@ -109,6 +111,7 @@ public partial class App : Application
                 "MiniExplorer");
             Directory.CreateDirectory(dir);
             var logPath = Path.Combine(dir, "crash.log");
+            RotateLogIfNeeded(logPath, MaxCrashLogBytes);
             var asm = typeof(App).Assembly;
             var version = asm.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version
                 ?? asm.GetName().Version?.ToString()
@@ -126,5 +129,17 @@ public partial class App : Application
         catch
         {
         }
+    }
+
+    private static void RotateLogIfNeeded(string logPath, long maxBytes)
+    {
+        var info = new FileInfo(logPath);
+        if (!info.Exists || info.Length < maxBytes)
+        {
+            return;
+        }
+
+        var backupPath = logPath + ".bak";
+        File.Move(logPath, backupPath, overwrite: true);
     }
 }

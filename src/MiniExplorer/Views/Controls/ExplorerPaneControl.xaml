@@ -204,17 +204,38 @@
                 </Grid>
 
                 <!-- Instant Filter Box -->
-                <TextBox
-                    x:Name="FilterBox"
-                    x:Uid="FilterBox"
-                    Grid.Column="2"
-                    Height="{Binding InputHeight, Source={StaticResource SharedTypography}}"
-                    MinHeight="{Binding InputHeight, Source={StaticResource SharedTypography}}"
-                    Padding="6,3"
-                    FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
-                    PlaceholderText="篩選檔名 (Ctrl+F)"
-                    AutomationProperties.Name="篩選檔名"
-                    Text="{x:Bind Pane.SelectedTab.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                <Grid Grid.Column="2">
+                    <TextBox
+                        x:Name="FilterBox"
+                        x:Uid="FilterBox"
+                        Height="{Binding InputHeight, Source={StaticResource SharedTypography}}"
+                        MinHeight="{Binding InputHeight, Source={StaticResource SharedTypography}}"
+                        Padding="6,3,24,3"
+                        FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
+                        PlaceholderText="篩選檔名 (Ctrl+F)"
+                        AutomationProperties.Name="篩選檔名"
+                        Text="{x:Bind Pane.SelectedTab.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        KeyDown="OnFilterBoxKeyDown" />
+                    <Button
+                        x:Name="ClearFilterButton"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Width="20"
+                        Height="20"
+                        MinWidth="20"
+                        MinHeight="20"
+                        Padding="0"
+                        Margin="0,0,2,0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        CornerRadius="3"
+                        AutomationProperties.Name="清除篩選"
+                        ToolTipService.ToolTip="清除篩選 (Esc)"
+                        Visibility="{x:Bind Pane.SelectedTab.HasActiveFilter, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+                        Click="OnClearFilterClick">
+                        <FontIcon Glyph="&#xE711;" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                    </Button>
+                </Grid>
             </Grid>
 
             <!-- Details Column Headers -->
@@ -509,10 +530,9 @@
                     IsActive="{x:Bind Pane.SelectedTab.IsLoading, Mode=OneWay}"
                     Visibility="{x:Bind Pane.SelectedTab.IsLoading, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
 
-                <!-- Empty Folder State -->
+                <!-- Empty Folder / No Filter Matches State -->
                 <TextBlock
-                    x:Uid="EmptyFolderText"
-                    Text="這個資料夾是空的"
+                    Text="{x:Bind Pane.SelectedTab.EmptyStateText, Mode=OneWay}"
                     IsHitTestVisible="False"
                     Style="{StaticResource CompactCaptionTextStyle}"
                     FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"

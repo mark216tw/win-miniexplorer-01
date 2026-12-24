@@ -4,6 +4,166 @@
 
 ---
 
+## 2026-12-24 - v1.6.3
+
+### 目標
+取消書籤列的目前目錄高亮（移除底線與粗體樣式及相關狀態追蹤）。
+
+### 變更
+- `Views/MainWindow.xaml`：簡化書籤列項目範本，移除 `FontWeight` 粗體切換與底部強調色底線。
+- `Models/BookmarkItem.cs`：移除 `IsCurrent` 屬性與不必要的 `ObservableObject` 繼承。
+- `ViewModels/BookmarksBarViewModel.cs`：移除 `_lastCurrentPath`、`UpdateCurrentPath`、`ApplyCurrentPathHighlight` 與 `NormalizePathForComparison`。
+- `ViewModels/MainViewModel.cs`：移除 `UpdateStatusFromActivePane` 對 `BookmarksBar.UpdateCurrentPath` 的呼叫。
+- `tests/MiniExplorer.Tests/ViewModels/BookmarksBarViewModelTests.cs`：更新測試為僅驗證 `HasBookmarks` 動態更新。
+- `Directory.Build.props`：版本更新至 `1.6.3`（`FileVersion` 為 `1.6.3.0`，`AssemblyVersion` 維持 `1.6.0.0`）。
+
+### 問題與解法
+- 無。
+
+### 待辦／已知限制
+- 僅支援 Windows 11（x64／ARM64）。
+
+---
+
+## 2026-12-24 - v1.6.2
+
+### 目標
+實作 7 項低改動、高效益優化：預覽窗格防抖與串流解碼解鎖檔案、縮圖快取鍵納入修改時間與並行載入、多窗格與多頁籤並行還原、`FileSystemWatcher` 錯誤自動補刷新、`ExplorerPaneControl` 非同步事件例外收斂，以及文字預覽讀取緩衝區重用。
+
+### 變更
+- `ViewModels/PreviewPaneViewModel.cs`：新增 `SelectionDebounceDelay`（預設 120ms），快速移動選取時避免連續觸發磁碟 I/O。
+- `Views/Controls/PreviewPaneControl.xaml.cs`：圖片預覽改為背景讀取位元組後以 `MemoryStream` 搭配 `SetSourceAsync` 解碼並即時關閉檔案控制代碼（避免鎖住檔案與舊圖快取），加入取消控制並移除 UI 執行緒 `File.Exists` 與空 `catch`。
+- `Services/ShellIconService.cs`：單檔圖示快取鍵加入 `item.DateModified.Ticks`，避免覆寫後顯示舊縮圖。
+- `ViewModels/ExplorerTabViewModel.cs`：`LoadIconsSequentialAsync` 先套用已快取圖示，再以 `SemaphoreSlim(4)` 適度並行載入未快取圖示。
+- `ViewModels/ExplorerPaneViewModel.cs`：`RestoreSessionAsync` 先建立所有頁籤並預填標題、選中目標頁籤，再優先載入作用中頁籤並並行載入其餘頁籤。
+- `ViewModels/MainViewModel.cs`：`InitializeAsync` 將 `FolderTree` 與各窗格還原改為 `Task.WhenAll` 並行執行。
+- `Services/FileSystemService.cs`：`DebouncedDirectoryWatcher.OnError` 觸發防抖計時器自動補做重新整理，防止緩衝溢位後清單失步。
+- `Views/Controls/ExplorerPaneControl.xaml.cs`：新增 `RunSafeAsync` 並包覆所有裸露的 `async void` 事件處理器（頁籤、導覽、麵包屑、網址列與拖放）。
+- `Services/FilePreviewService.cs`：`ReadTextSnippet` 改用 `ArrayPool<byte>.Shared` 租還緩衝區。
+- `Directory.Build.props`：版本更新至 `1.6.2`（`FileVersion` 為 `1.6.2.0`，`AssemblyVersion` 維持 `1.6.0.0`）。
+
+### 問題與解法
+- `PreviewPaneControl` 改用 `SetSourceAsync` 時若快速切換圖片可能出現競態 → 以 `_imageLoadCts` 取消前一次尚未完成的解碼工作。
+- `ExplorerPaneViewModel.RestoreSessionAsync` 建立頁籤時若未先設定 `Title` 會短暫顯示「新頁籤」→ 建立當下先以 `PathHelper.GetDisplayName` 填入資料夾名稱。
+
+### 待辦／已知限制
+- 僅支援 Windows 11（x64／ARM64）。
+
+---
+
+## 2026-12-24 - v1.6.1
+
+### 目標
+實作低改動、高效益的底層技術與架構優化：設定儲存防抖與快照隔離、JSON Source Generator、原地同步去字串配置、背景頁籤延遲監控整理、圖示快取拆分、預覽服務減少 I/O 與配置，並補齊事件解除訂閱。
+
+### 變更
+- `Services/AppJsonContext.cs`：新增 `JsonSerializerContext` Source Generator（`WriteIndented`、`CamelCase`、`UseStringEnumConverter`），涵蓋 `AppSettings` 與 `BookmarkExportDocument`。
+- `Services/JsonSettingsService.cs`：改用 `AppJsonContext.Default` 取代反射序列化。
+- `ViewModels/MainViewModel.cs`：
+  - `SaveSettingsAsync()` 新增 200ms 防抖（`SaveSettingsDebounceDelay`），並改為建立獨立 `AppSettings` 快照避免背景序列化期間與 UI 修改產生競態；`SaveSettingsSync()` 會取消待寫入的防抖工作後立即同步儲存。
+  - `Dispose()` 補上 `BookmarksBar.BookmarksChanged` 與 `Settings.SettingsChanged` 解除訂閱，並釋放 `_saveSettingsCts`。
+- `ViewModels/ExplorerTabViewModel.cs`：
+  - `SyncItemsInPlace` 改以 `ItemKey` 結構搭配 `ItemKeyComparer`（`OrdinalIgnoreCase`）消除 `ToUpperInvariant()` 暫存字串，並以字典加速存在性查詢。
+  - `AttachWatcher` 於非作用中頁籤（`!IsSelected`）改標記 `_isDirty`，待切回該頁籤（`OnIsSelectedChanged`）時才補做靜默重新整理。
+- `Services/ShellIconService.cs`：將共用圖示（`DIR:*`、`EXT:*`）獨立至 `ConcurrentDictionary`，僅讓單檔縮圖（`FILE:*`）走上限 512 筆的 `LruCache`，避免大圖庫擠出常用副檔名圖示；並移除 `StorageFolder`/`StorageFile` 前重複的 `Exists()` 檢查。
+- `Services/FilePreviewService.cs`：改以單次 `FileInfo.Exists` 減少磁碟 stat；`DecodeWithSystemAnsiCodePage` 改用 `ArrayPool<byte>.Shared` 避免重複配置 `byte[]`。
+- `Directory.Build.props`：版本更新至 `1.6.1`（`FileVersion` 為 `1.6.1.0`，`AssemblyVersion` 維持 `1.6.0.0`）。
+
+### 問題與解法
+- `SettingsChanged` 與 `BookmarksChanged` 原先使用匿名委派導致無法解除訂閱 → 抽出具名事件處理方法並在 `Dispose()` 對稱移除。
+- `JsonSettingsService` 改用 Source Generator 後仍完整保留字串列舉與 camelCase 格式，且無須新增套件。
+
+### 待辦／已知限制
+- 僅支援 Windows 11（x64／ARM64）。
+- 未來若有新增 UI 功能，建議延續 `partial class` 拆分策略瘦身 `ExplorerPaneControl.xaml.cs` 與 `MainWindow.xaml.cs`。
+
+---
+
+## 2026-12-24 - v1.6.0
+
+### 目標
+實作高 CP 值的介面與操作優化：篩選框清除與無結果提示、側邊欄一鍵摺疊、書籤列自動收合與目前目錄高亮、預覽窗格動態解碼與快捷按鈕、常用快捷鍵補齊、檢視模式圖示狀態同步，並收斂 `OnRootKeyDown` 例外處理。
+
+### 變更
+- `Models/AppSettings.cs`：新增 `IsSidebarVisible` 設定並記憶側邊欄顯示狀態。
+- `Models/BookmarkItem.cs`：改繼承 `ObservableObject` 並新增 `[JsonIgnore] IsCurrent` 用於高亮目前目錄書籤。
+- `ViewModels/BookmarksBarViewModel.cs`：新增 `HasBookmarks` 與 `UpdateCurrentPath()`，自動更新空狀態與目前目錄比對。
+- `ViewModels/ExplorerTabViewModel.cs`：新增 `HasActiveFilter` 與 `EmptyStateText`，區分空資料夾與無符合篩選結果。
+- `ViewModels/ExplorerPaneViewModel.cs`：新增 `SelectAdjacentTab(int delta)` 支援循環切換頁籤。
+- `ViewModels/MainViewModel.cs`：新增 `IsSidebarVisible`、`ToggleSidebarAsync()`、`ViewModeIconGlyph`、`ViewModeToolTip`，並於狀態更新時同步書籤高亮。
+- `Views/Controls/ExplorerPaneControl.xaml` / `.xaml.cs`：篩選框新增內嵌清除按鈕、`Esc` 清空並回到清單、`Enter` 聚焦清單，以及動態空狀態文案。
+- `Views/Controls/PreviewPaneControl.xaml` / `.xaml.cs`：圖片預覽依窗格寬度與 DPI 動態調整 `DecodePixelWidth`（480～1600）；文字預覽新增自動換行切換與複製路徑按鈕。
+- `Views/MainWindow.xaml` / `.xaml.cs`：
+  - 工具列新增側邊欄摺疊按鈕（`Ctrl+B`）並讓檢視模式按鈕動態反映目前模式。
+  - 書籤列無書籤時自動隱藏；符合目前目錄的書籤顯示底部強調色指示條。
+  - `OnRootKeyDown` 補齊 `Alt+D`、`Backspace`、`Enter`、`Ctrl+Tab`／`Ctrl+Shift+Tab`、`Ctrl+Shift+N`、`Ctrl+H`、`Ctrl+B`，並以 `RunSafeAsync` 包覆所有非同步操作。
+- `tests/MiniExplorer.Tests/ViewModels/BookmarksBarViewModelTests.cs`：補充 `HasBookmarks` 與 `UpdateCurrentPath` 測試。
+- `Directory.Build.props`：版本更新至 `1.6.0`（`AssemblyVersion`／`FileVersion` 更新為 `1.6.0.0`）。
+
+### 問題與解法
+- 書籤高亮若新增 ValueConverter 會增加維護成本 → 直接以既有 `BoolToVisibilityConverter` 與 `BoolToFontWeightConverter` 搭配 `BookmarkItem.IsCurrent`（標記 `[JsonIgnore]` 避免污染 `settings.json`）完成。
+- 預覽窗格拖曳調整寬度時若每次 `SizeChanged` 都重解碼圖片會造成抖動 → 加上 160 px 門檻且僅在需要更高解析度時重新解碼。
+
+### 待辦／已知限制
+- 僅支援 Windows 11（x64／ARM64）。
+- 偏好設定對話框目前已獨立為 `MainWindow.SettingsDialog.cs`；未來可進一步轉為 XAML `ContentDialog`。
+- `Ctrl+Z` 復原歷史與子目錄遞迴搜尋尚未實作，可視需求排入後續版本。
+
+---
+
+## 2026-12-24 - v1.5.0
+
+### 目標
+執行整體品質與架構優化：改善圖示快取與錯誤日誌輪替、強化預覽編碼偵測、採用系統真實檔案類型名稱、收斂 `async void` 例外風險、抽離對話框字串至資源檔、拆分大型 partial class，並補齊單元測試。
+
+### 變更
+- `Helpers/LruCache.cs`：新增執行緒安全的泛型 LRU 快取。
+- `Services/ShellIconService.cs`：由原本滿 512 筆全清改用 `LruCache`，並加入 in-flight 請求去重，避免同時重複載入相同圖示。
+- `App.xaml.cs`：`crash.log` 加入 1 MB 檔案大小輪替（保留一份 `.bak`）。
+- `Services/FilePreviewService.cs`：純文字預覽支援 BOM 判斷、嚴格 UTF-8 驗證（含 64 KB 截斷邊界修剪）及系統 ANSI 字碼頁（如 Big5）回退解碼。
+- `Services/FileSystemService.cs`：透過 `SHGetFileInfo` 快取取得 Windows 系統真實檔案類型名稱，失敗時回退為副檔名格式。
+- `Strings/zh-Hant/Resources.resw`：補齊重新命名、刪除確認、壓縮 ZIP、新增檔案／資料夾、書籤匯入、系統選單設定等對話框文案。
+- `Views/MainWindow.xaml.cs` / `Views/MainWindow.SettingsDialog.cs`：
+  - 注入 `ILocalizationService` 並替換主要對話框與視窗標題之硬編碼字串。
+  - 新增 `RunSafeAsync` 包覆原本未處理例外的 `async void` 事件處理器。
+  - 將偏好設定與右鍵第一層系統選項設定對話框拆分至 `MainWindow.SettingsDialog.cs`（`MainWindow.xaml.cs` 由 2,268 行縮減至約 1,470 行）。
+- `Views/Controls/ExplorerPaneControl.xaml.cs` / `Views/Controls/ExplorerPaneControl.ContextMenu.cs`：
+  - 將右鍵選單建置與系統選項附加邏輯拆分至 `ExplorerPaneControl.ContextMenu.cs`。
+- 單元測試：新增 `LruCacheTests`、`FilePreviewServiceTests`、`BookmarksBarViewModelTests`。
+- `Directory.Build.props`：版本更新至 `1.5.0`（`AssemblyVersion`／`FileVersion` 更新為 `1.5.0.0`）。
+
+### 問題與解法
+- `ExplorerPaneControl.ContextMenu.cs` 拆分後缺少 `using Com.MiniExplorer.Services;` → 補上後可正常通過編譯。
+- 不額外新增 `System.Text.Encoding.CodePages` NuGet 套件 → 改以 Windows 內建 `MultiByteToWideChar(CP_ACP, ...)` 處理非 UTF-8 編碼回退。
+
+### 待辦／已知限制
+- 僅支援 Windows 11（x64／ARM64）。
+- 偏好設定對話框目前已獨立為 `MainWindow.SettingsDialog.cs`；未來可進一步轉為 XAML `ContentDialog`。
+- `Ctrl+Z` 復原歷史與子目錄遞迴搜尋尚未實作，可視需求排入後續版本。
+
+---
+
+## 2026-12-24 - v1.4.15
+
+### 目標
+在查詢（篩選）結果中進入其他目錄後，自動移除查詢關鍵字，避免進入新目錄時項目被舊關鍵字隱藏。
+
+### 變更
+- `ViewModels/ExplorerTabViewModel.cs`：
+  - 新增 `_suppressFilterApply` 旗標，切換至不同目錄時清空 `FilterText` 且不觸發額外一次 `ApplyFilterAndSort()` 與 `Items` 重設通知。
+  - 重新整理或靜默更新同一目錄時保留目前查詢關鍵字。
+- `tests/MiniExplorer.Tests/ViewModels/ExplorerTabViewModelTests.cs`：
+  - 新增 `NavigateToAnotherDirectory_ClearsFilterTextAndShowsAllItems` 與 `RefreshSameDirectory_PreservesFilterText` 單元測試。
+- `Directory.Build.props`：版本更新至 `1.4.15`。
+
+### 問題與解法
+- 直接於 `LoadDirectoryInternalAsync` 指派 `FilterText = string.Empty` 會經由 `OnFilterTextChanged` 額外觸發一次 `Items.ReplaceAll` → 以 `_suppressFilterApply` 抑制該次同步重繪，確保切換目錄仍只發出單次集合重設通知。
+
+### 待辦／已知限制
+- 僅支援 Windows 11（x64／ARM64）。
+
+---
+
 ## 2026-12-23 - v1.4.14
 
 ### 目標

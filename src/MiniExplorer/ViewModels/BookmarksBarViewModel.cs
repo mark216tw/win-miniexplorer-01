@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using Com.MiniExplorer.Helpers;
 using Com.MiniExplorer.Models;
 using Com.MiniExplorer.Services;
@@ -13,11 +14,19 @@ public sealed partial class BookmarksBarViewModel : ObservableObject
     public BookmarksBarViewModel(ISettingsService settingsService)
     {
         _settingsService = settingsService;
+        Bookmarks.CollectionChanged += OnBookmarksCollectionChanged;
     }
 
     public ObservableCollection<BookmarkItem> Bookmarks { get; } = [];
 
+    public bool HasBookmarks => Bookmarks.Count > 0;
+
     public event EventHandler? BookmarksChanged;
+
+    private void OnBookmarksCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(HasBookmarks));
+    }
 
     public void Load(IReadOnlyList<BookmarkItem> bookmarks)
     {

@@ -7,13 +7,6 @@ namespace Com.MiniExplorer.Services;
 
 public sealed class JsonSettingsService : ISettingsService
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Converters = { new JsonStringEnumConverter() }
-    };
-
     private readonly ILogger<JsonSettingsService> _logger;
     private readonly SemaphoreSlim _saveLock = new(1, 1);
 
@@ -44,7 +37,7 @@ public sealed class JsonSettingsService : ISettingsService
         {
             await using var stream = File.OpenRead(SettingsFilePath);
             var settings = await JsonSerializer
-                .DeserializeAsync<AppSettings>(stream, SerializerOptions, cancellationToken)
+                .DeserializeAsync(stream, AppJsonContext.Default.AppSettings, cancellationToken)
                 .ConfigureAwait(false);
             return settings ?? CreateDefaultSettings();
         }
@@ -66,7 +59,7 @@ public sealed class JsonSettingsService : ISettingsService
         try
         {
             using var stream = File.OpenRead(SettingsFilePath);
-            var settings = JsonSerializer.Deserialize<AppSettings>(stream, SerializerOptions);
+            var settings = JsonSerializer.Deserialize(stream, AppJsonContext.Default.AppSettings);
             return settings ?? CreateDefaultSettings();
         }
         catch (Exception ex)
@@ -92,7 +85,7 @@ public sealed class JsonSettingsService : ISettingsService
             await using (var stream = File.Create(tempPath))
             {
                 await JsonSerializer
-                    .SerializeAsync(stream, settings, SerializerOptions, cancellationToken)
+                    .SerializeAsync(stream, settings, AppJsonContext.Default.AppSettings, cancellationToken)
                     .ConfigureAwait(false);
             }
 
@@ -122,7 +115,7 @@ public sealed class JsonSettingsService : ISettingsService
             var tempPath = SettingsFilePath + ".tmp";
             using (var stream = File.Create(tempPath))
             {
-                JsonSerializer.Serialize(stream, settings, SerializerOptions);
+                JsonSerializer.Serialize(stream, settings, AppJsonContext.Default.AppSettings);
             }
 
             File.Move(tempPath, SettingsFilePath, overwrite: true);
@@ -164,7 +157,7 @@ public sealed class JsonSettingsService : ISettingsService
 
         await using var stream = File.Create(filePath);
         await JsonSerializer
-            .SerializeAsync(stream, document, SerializerOptions, cancellationToken)
+            .SerializeAsync(stream, document, AppJsonContext.Default.BookmarkExportDocument, cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -178,7 +171,7 @@ public sealed class JsonSettingsService : ISettingsService
 
         await using var stream = File.OpenRead(filePath);
         var document = await JsonSerializer
-            .DeserializeAsync<BookmarkExportDocument>(stream, SerializerOptions, cancellationToken)
+            .DeserializeAsync(stream, AppJsonContext.Default.BookmarkExportDocument, cancellationToken)
             .ConfigureAwait(false);
 
         if (document is null || document.Bookmarks is null)

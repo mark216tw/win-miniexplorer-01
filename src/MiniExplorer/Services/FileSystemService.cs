@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using Com.MiniExplorer.Helpers;
 using Com.MiniExplorer.Models;
 using Microsoft.Extensions.Logging;
@@ -6,7 +8,12 @@ namespace Com.MiniExplorer.Services;
 
 public sealed class FileSystemService : IFileSystemService
 {
+    private const uint FileAttributeNormal = 0x00000080;
+    private const uint ShgfiTypeName = 0x000000400;
+    private const uint ShgfiUseFileAttributes = 0x000000010;
+
     private readonly ILogger<FileSystemService> _logger;
+    private readonly ConcurrentDictionary<string, string> _typeNameCache = new(StringComparer.OrdinalIgnoreCase);
 
     public FileSystemService(ILogger<FileSystemService> logger)
     {
@@ -171,9 +178,7 @@ public sealed class FileSystemService : IFileSystemService
                 else if (entry is FileInfo file)
                 {
                     var ext = file.Extension;
-                    var typeName = string.IsNullOrEmpty(ext)
-                        ? "檔案"
-                        : $"{ext.TrimStart('.').ToUpperInvariant()} 檔案";
+                    var typeName = GetFileTypeDisplayName(ext);
 
                     items.Add(new FileSystemItem
                     {
@@ -238,6 +243,61 @@ public sealed class FileSystemService : IFileSystemService
         }
     }
 
+    private string GetFileTypeDisplayName(string extension)
+    {
+        if (string.IsNullOrEmpty(extension))
+        {
+            return "檔案";
+        }
+
+        return _typeNameCache.GetOrAdd(extension, ext =>
+        {
+            try
+            {
+                var info = new ShFileInfo();
+                var result = SHGetFileInfo(
+                    $"dummy{ext}",
+                    FileAttributeNormal,
+                    ref info,
+                    (uint)Marshal.SizeOf<ShFileInfo>(),
+                    ShgfiTypeName | ShgfiUseFileAttributes);
+
+                if (result != IntPtr.Zero && !string.IsNullOrWhiteSpace(info.szTypeName))
+                {
+                    return info.szTypeName;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "讀取系統檔案類型名稱失敗：{Extension}", ext);
+            }
+
+            return $"{ext.TrimStart('.').ToUpperInvariant()} 檔案";
+        });
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct ShFileInfo
+    {
+        public IntPtr hIcon;
+        public int iIcon;
+        public uint dwAttributes;
+
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string szDisplayName;
+
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)]
+        public string szTypeName;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SHGetFileInfo(
+        string pszPath,
+        uint dwFileAttributes,
+        ref ShFileInfo psfi,
+        uint cbFileInfo,
+        uint uFlags);
+
     private static void TryAddQuickNode(List<FolderTreeNode> nodes, string name, string path, string glyph)
     {
         if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
@@ -298,7 +358,19 @@ public sealed class FileSystemService : IFileSystemService
 
         private void OnError(object sender, ErrorEventArgs e)
         {
-            _logger.LogDebug(e.GetException(), "FileSystemWatcher 發生錯誤。");
+            _logger.LogDebug(e.GetException(), "FileSystemWatcher 發生錯誤，將觸發重新整理。");
+            if (_disposed)
+            {
+                return;
+            }
+
+            try
+            {
+                _debounceTimer.Change(400, Timeout.Infinite);
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
 
         private void TriggerCallback()

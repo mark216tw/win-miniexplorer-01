@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Runtime.InteropServices;
 using System.Text;
 using Com.MiniExplorer.Helpers;
 using Com.MiniExplorer.Models;
@@ -8,6 +10,9 @@ namespace Com.MiniExplorer.Services;
 public sealed class FilePreviewService : IFilePreviewService
 {
     private const int MaxTextPreviewBytes = 64 * 1024;
+    private const uint CpAcp = 0;
+
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -58,12 +63,11 @@ public sealed class FilePreviewService : IFilePreviewService
                 };
             }
 
-            if (!File.Exists(item.FullPath))
+            var fileInfo = new FileInfo(item.FullPath);
+            if (!fileInfo.Exists)
             {
                 return new FilePreviewData { Kind = FilePreviewKind.None };
             }
-
-            var fileInfo = new FileInfo(item.FullPath);
             var created = fileInfo.CreationTime.ToString("yyyy/MM/dd HH:mm");
             var modified = fileInfo.LastWriteTime.ToString("yyyy/MM/dd HH:mm");
             var sizeDisplay = ByteSizeFormatter.Format(fileInfo.Length);
@@ -131,23 +135,142 @@ public sealed class FilePreviewService : IFilePreviewService
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         var bufferSize = (int)Math.Min(stream.Length, MaxTextPreviewBytes);
-        var buffer = new byte[bufferSize];
-        var totalRead = 0;
-        while (totalRead < bufferSize)
+        var buffer = ArrayPool<byte>.Shared.Rent(bufferSize);
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var read = stream.Read(buffer, totalRead, bufferSize - totalRead);
-            if (read == 0)
+            var totalRead = 0;
+            while (totalRead < bufferSize)
             {
-                break;
+                cancellationToken.ThrowIfCancellationRequested();
+                var read = stream.Read(buffer, totalRead, bufferSize - totalRead);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                totalRead += read;
             }
 
-            totalRead += read;
+            var truncated = stream.Length > MaxTextPreviewBytes;
+            return (DecodeTextBytes(buffer.AsSpan(0, totalRead), truncated), truncated);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    internal static string DecodeTextBytes(ReadOnlySpan<byte> bytes, bool isTruncated)
+    {
+        if (bytes.IsEmpty)
+        {
+            return string.Empty;
         }
 
-        var truncated = stream.Length > MaxTextPreviewBytes;
-        using var memory = new MemoryStream(buffer, 0, totalRead);
-        using var reader = new StreamReader(memory, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return (reader.ReadToEnd(), truncated);
+        // Check standard Unicode BOMs first.
+        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+        {
+            return Encoding.UTF8.GetString(bytes[3..]);
+        }
+
+        if (bytes.Length >= 4 && bytes[0] == 0xFF && bytes[1] == 0xFE && bytes[2] == 0x00 && bytes[3] == 0x00)
+        {
+            return Encoding.UTF32.GetString(bytes[4..]);
+        }
+
+        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+        {
+            return Encoding.Unicode.GetString(bytes[2..]);
+        }
+
+        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+        {
+            return Encoding.BigEndianUnicode.GetString(bytes[2..]);
+        }
+
+        var utf8Candidate = isTruncated ? TrimIncompleteTrailingUtf8(bytes) : bytes;
+        try
+        {
+            return StrictUtf8.GetString(utf8Candidate);
+        }
+        catch (DecoderFallbackException)
+        {
+            // Fall back to the active Windows ANSI code page (e.g. Big5/950 on zh-Hant systems).
+            return DecodeWithSystemAnsiCodePage(bytes);
+        }
     }
+
+    private static ReadOnlySpan<byte> TrimIncompleteTrailingUtf8(ReadOnlySpan<byte> bytes)
+    {
+        var end = bytes.Length;
+        var inspected = 0;
+        while (end > 0 && inspected < 4 && (bytes[end - 1] & 0xC0) == 0x80)
+        {
+            end--;
+            inspected++;
+        }
+
+        if (end > 0)
+        {
+            var lead = bytes[end - 1];
+            var expectedLen = lead switch
+            {
+                >= 0xF0 => 4,
+                >= 0xE0 => 3,
+                >= 0xC0 => 2,
+                _ => 1
+            };
+
+            if (expectedLen > 1 && bytes.Length - (end - 1) < expectedLen)
+            {
+                return bytes[..(end - 1)];
+            }
+        }
+
+        return bytes;
+    }
+
+    private static string DecodeWithSystemAnsiCodePage(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.IsEmpty)
+        {
+            return string.Empty;
+        }
+
+        byte[]? rentedSource = null;
+        try
+        {
+            rentedSource = ArrayPool<byte>.Shared.Rent(bytes.Length);
+            bytes.CopyTo(rentedSource);
+            var charCount = MultiByteToWideChar(CpAcp, 0, rentedSource, bytes.Length, null, 0);
+            if (charCount <= 0)
+            {
+                return Encoding.UTF8.GetString(bytes);
+            }
+
+            var chars = new char[charCount];
+            var written = MultiByteToWideChar(CpAcp, 0, rentedSource, bytes.Length, chars, charCount);
+            return written > 0 ? new string(chars, 0, written) : Encoding.UTF8.GetString(bytes);
+        }
+        catch
+        {
+            return Encoding.UTF8.GetString(bytes);
+        }
+        finally
+        {
+            if (rentedSource is not null)
+            {
+                ArrayPool<byte>.Shared.Return(rentedSource);
+            }
+        }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern int MultiByteToWideChar(
+        uint codePage,
+        uint dwFlags,
+        [In] byte[] lpMultiByteStr,
+        int cbMultiByte,
+        [Out, Optional] char[]? lpWideCharStr,
+        int cchWideChar);
 }

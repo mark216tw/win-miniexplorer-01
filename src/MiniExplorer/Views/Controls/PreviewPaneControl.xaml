@@ -14,19 +14,59 @@
             </Grid.RowDefinitions>
 
             <!-- Header -->
-            <Grid Grid.Row="0">
+            <Grid Grid.Row="0" ColumnSpacing="4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <TextBlock
                     x:Uid="PreviewHeader"
+                    Grid.Column="0"
                     Text="預覽"
+                    VerticalAlignment="Center"
                     FontSize="{Binding TitleFontSize, Source={StaticResource SharedTypography}}"
                     FontWeight="SemiBold"
                     Foreground="{ThemeResource AppTextPrimaryBrush}" />
                 <ProgressRing
-                    HorizontalAlignment="Right"
+                    Grid.Column="1"
                     Width="16"
                     Height="16"
+                    VerticalAlignment="Center"
                     IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <ToggleButton
+                    x:Name="WordWrapToggleButton"
+                    Grid.Column="2"
+                    Width="24"
+                    Height="24"
+                    MinWidth="24"
+                    MinHeight="24"
+                    Padding="0"
+                    IsChecked="True"
+                    Style="{StaticResource CompactToggleButtonStyle}"
+                    AutomationProperties.Name="文字預覽自動換行"
+                    ToolTipService.ToolTip="自動換行"
+                    Visibility="{x:Bind ViewModel.HasText, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+                    Click="OnWordWrapToggleClick">
+                    <FontIcon Glyph="&#xE8AB;" FontSize="12" />
+                </ToggleButton>
+                <Button
+                    x:Name="CopyPreviewPathButton"
+                    Grid.Column="3"
+                    Width="24"
+                    Height="24"
+                    MinWidth="24"
+                    MinHeight="24"
+                    Padding="0"
+                    Style="{StaticResource CompactIconButtonStyle}"
+                    AutomationProperties.Name="複製檔案路徑"
+                    ToolTipService.ToolTip="複製檔案路徑"
+                    Visibility="{x:Bind ViewModel.HasMetadata, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+                    Click="OnCopyPathClick">
+                    <FontIcon Glyph="&#xE8C8;" FontSize="12" />
+                </Button>
             </Grid>
 
             <!-- Preview Content -->
@@ -45,9 +85,11 @@
 
                 <!-- Image preview -->
                 <Border
+                    x:Name="PreviewImageContainer"
                     CornerRadius="4"
                     Background="{ThemeResource AppBackgroundBrush}"
                     Padding="4"
+                    SizeChanged="OnPreviewImageContainerSizeChanged"
                     Visibility="{x:Bind ViewModel.HasImage, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                     <Image
                         x:Name="PreviewImage"
@@ -65,6 +107,7 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <TextBox
+                        x:Name="PreviewTextBox"
                         Grid.Row="0"
                         Text="{x:Bind ViewModel.Preview.TextContent, Mode=OneWay}"
                         IsReadOnly="True"
