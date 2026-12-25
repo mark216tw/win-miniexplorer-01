@@ -14,6 +14,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly IShellIconService _shellIconService;
     private readonly IDirectorySortService _directorySortService;
     private readonly IThemeService _themeService;
+    private readonly ILocalizationService _localizationService;
     private readonly ILogger<MainViewModel> _logger;
 
     public const double MinSidebarWidth = 140;
@@ -47,14 +48,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SettingsViewModel settingsViewModel,
         ColumnLayoutViewModel columnLayout,
         DisplayTypographyViewModel typography,
-        ILogger<MainViewModel> logger)
+        ILocalizationService localizationService,
+        ILogger<MainViewModel> logger,
+        CutItemsTracker? cutItems = null)
     {
+        CutItems = cutItems ?? new CutItemsTracker();
         _settingsService = settingsService;
         _fileSystemService = fileSystemService;
         _fileOperationService = fileOperationService;
         _shellIconService = shellIconService;
         _directorySortService = directorySortService;
         _themeService = themeService;
+        _localizationService = localizationService;
         _logger = logger;
 
         FolderTree = folderTree;
@@ -74,6 +79,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _directorySortService.PreferenceChanged += OnDirectorySortPreferenceChanged;
         Settings.SettingsChanged += OnSettingsViewModelChanged;
     }
+
+    public CutItemsTracker CutItems { get; }
+
+    public System.Collections.ObjectModel.ObservableCollection<FileTaskViewModel> FileTasks { get; } = [];
 
     public FolderTreeViewModel FolderTree { get; }
 
@@ -169,7 +178,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private ExplorerPaneViewModel CreatePane(string paneId, Action<Action>? uiDispatch)
     {
-        var pane = new ExplorerPaneViewModel(paneId, _fileSystemService, _shellIconService, _logger, uiDispatch, _directorySortService);
+        var pane = new ExplorerPaneViewModel(paneId, _fileSystemService, _shellIconService, _logger, uiDispatch, _directorySortService, CutItems);
         pane.SelectedTabChanged += (_, _) => UpdateStatusFromActivePane();
         return pane;
     }
@@ -523,27 +532,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var targetTab = targetPane.SelectedTab!;
+        var before = targetTab.Items.Select(i => i.FullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         try
         {
-            if (isMove)
-            {
-                await _fileOperationService.MoveItemsAsync(sourcePaths, targetDir);
-                ShowBanner($"已移動 {sourcePaths.Count} 個項目至另一窗格。");
-            }
-            else
-            {
-                await _fileOperationService.CopyItemsAsync(sourcePaths, targetDir);
-                ShowBanner($"已複製 {sourcePaths.Count} 個項目至另一窗格。");
-            }
+            var result = isMove
+                ? await _fileOperationService.MoveItemsAsync(sourcePaths, targetDir)
+                : await _fileOperationService.CopyItemsAsync(sourcePaths, targetDir);
+            ShowOperationResult(result, isMove
+                ? $"已移動 {result.CompletedCount} 個項目至另一窗格。"
+                : $"已複製 {result.CompletedCount} 個項目至另一窗格。");
 
             if (ActiveTab is not null)
             {
                 await ActiveTab.RefreshAsync();
             }
 
-            if (targetPane.SelectedTab is not null)
+            await targetTab.RefreshAsync();
+            var added = targetTab.Items.Select(i => i.FullPath).Where(p => !before.Contains(p)).ToList();
+            if (added.Count > 0 && string.Equals(targetTab.CurrentPath, targetDir, StringComparison.OrdinalIgnoreCase))
             {
-                await targetPane.SelectedTab.RefreshAsync();
+                targetTab.RequestReveal(added);
             }
         }
         catch (Exception ex)
@@ -623,6 +632,48 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 apply();
             }
         }, token);
+    }
+
+    /// <summary>Reports what a file operation really did, including cancelled, skipped or unrecyclable items.</summary>
+    public void ShowOperationResult(FileOperationResult result, string successMessage, bool isRecycle = false)
+    {
+        if (result.RequestedCount == 0)
+        {
+            return;
+        }
+
+        string message;
+        if (result.WasCancelled)
+        {
+            message = _localizationService.GetFormatted(
+                "FileOperation_Cancelled",
+                "操作已取消，已完成 {0}／{1} 個項目。",
+                result.CompletedCount,
+                result.RequestedCount);
+        }
+        else if (result.CompletedCount < result.RequestedCount)
+        {
+            message = _localizationService.GetFormatted(
+                "FileOperation_Partial",
+                "已完成 {0}／{1} 個項目，其餘已略過。",
+                result.CompletedCount,
+                result.RequestedCount);
+        }
+        else
+        {
+            message = successMessage;
+        }
+
+        if (isRecycle && result.PermanentlyDeletedCount > 0)
+        {
+            message = _localizationService.GetFormatted(
+                "FileOperation_NotRecycled",
+                "已刪除 {0} 個項目，其中 {1} 個無法放入資源回收筒，已永久刪除。",
+                result.CompletedCount,
+                result.PermanentlyDeletedCount);
+        }
+
+        ShowBanner(message);
     }
 
     public void ShowBanner(string message)
@@ -808,6 +859,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ThemePreset = Settings.ThemePreset,
             DisplayFontSize = DisplayTypographyViewModel.Normalize(Settings.DisplayFontSize),
             ShowHiddenFiles = ShowHiddenFiles,
+            AutoSyncTreeToFolder = Settings.AutoSyncTreeToFolder,
+            AutoRefreshDrives = Settings.AutoRefreshDrives,
             DefaultViewMode = Settings.DefaultViewMode,
             PaneCount = PaneLayout.Normalize(PaneCount),
             IsDualPaneEnabled = PaneLayout.Normalize(PaneCount) >= 2,

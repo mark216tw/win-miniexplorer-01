@@ -32,12 +32,20 @@ public sealed partial class FileSystemItem : ObservableObject
 
     public string Glyph => IsDirectory ? "\uE8B7" : "\uE8A5";
 
-    public double ItemOpacity => IsHidden ? 0.55 : 1.0;
+    [ObservableProperty]
+    public partial bool IsCut { get; set; }
+
+    public double ItemOpacity => IsCut ? 0.4 : IsHidden ? 0.55 : 1.0;
 
     [ObservableProperty]
     public partial ImageSource? Icon { get; set; }
 
     partial void OnIsHiddenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ItemOpacity));
+    }
+
+    partial void OnIsCutChanged(bool value)
     {
         OnPropertyChanged(nameof(ItemOpacity));
     }

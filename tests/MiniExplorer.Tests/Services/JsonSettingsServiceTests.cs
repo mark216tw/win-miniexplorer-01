@@ -30,6 +30,8 @@ public sealed class JsonSettingsServiceTests : IDisposable
             IsDualPaneEnabled = true,
             IsPreviewPaneVisible = true,
             ShowHiddenFiles = true,
+            AutoSyncTreeToFolder = true,
+            AutoRefreshDrives = false,
             SidebarWidth = 248,
             PreviewPaneWidth = 340,
             ColumnWidths = new ColumnWidthsSettings
@@ -66,6 +68,8 @@ public sealed class JsonSettingsServiceTests : IDisposable
         Assert.Equal(3, loaded.ResolvePaneCount());
         Assert.True(loaded.IsPreviewPaneVisible);
         Assert.True(loaded.ShowHiddenFiles);
+        Assert.True(loaded.AutoSyncTreeToFolder);
+        Assert.False(loaded.AutoRefreshDrives);
         Assert.Equal(248, loaded.SidebarWidth);
         Assert.Equal(340, loaded.PreviewPaneWidth);
         Assert.Equal(360, loaded.ColumnWidths.NameWidth);
@@ -121,6 +125,8 @@ public sealed class JsonSettingsServiceTests : IDisposable
 
         Assert.NotNull(loaded);
         Assert.Equal(AppDisplayMode.System, loaded.DisplayMode);
+        Assert.False(loaded.AutoSyncTreeToFolder);
+        Assert.True(loaded.AutoRefreshDrives);
         Assert.True(Directory.GetFiles(_tempDir, "settings.json.corrupt.*.bak").Length > 0);
     }
 

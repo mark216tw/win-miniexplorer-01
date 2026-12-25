@@ -13,7 +13,6 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
-using Windows.Storage;
 using Windows.System;
 using Windows.UI.Core;
 
@@ -49,6 +48,7 @@ public sealed partial class ExplorerPaneControl : UserControl
     private static extern uint GetDoubleClickTime();
 
     private ExplorerTabViewModel? _observedTab;
+
     private double _dragStartColumnWidth;
     private FileSortColumn? _pendingDragColumn;
     private FileSortColumn? _activeDragColumn;
@@ -175,6 +175,11 @@ public sealed partial class ExplorerPaneControl : UserControl
 
     public Func<FileSystemItem, string, Task<bool>>? InlineRenameHandler { get; set; }
 
+    /// <summary>What Ctrl+Z would undo, or null when there is nothing.</summary>
+    public Func<string?>? UndoDescriptionProvider { get; set; }
+
+    public event EventHandler? UndoRequested;
+
     public IReadOnlyList<FileSystemItem> GetSelectedItems()
     {
         var activeView = GetActiveListViewBase();
@@ -203,26 +208,6 @@ public sealed partial class ExplorerPaneControl : UserControl
                 listView.SelectedItems.Add(item);
             }
         }
-    }
-
-    public void FocusAddressBar()
-    {
-        if (Pane?.SelectedTab is null)
-        {
-            return;
-        }
-
-        BreadcrumbContainer.Visibility = Visibility.Collapsed;
-        PathEditBox.Visibility = Visibility.Visible;
-        PathEditBox.Text = Pane.SelectedTab.CurrentPath;
-        PathEditBox.Focus(FocusState.Programmatic);
-        PathEditBox.SelectAll();
-    }
-
-    public void FocusFilterBox()
-    {
-        FilterBox.Focus(FocusState.Programmatic);
-        FilterBox.SelectAll();
     }
 
     public void FocusFileList()
@@ -338,8 +323,11 @@ public sealed partial class ExplorerPaneControl : UserControl
         {
             _observedTab.PropertyChanged -= OnObservedTabPropertyChanged;
             _observedTab.ItemsResetting -= OnObservedTabItemsResetting;
+            _observedTab.ItemsRemoving -= OnObservedTabItemsRemoving;
             _observedTab.ItemsResetCompleted -= OnObservedTabItemsResetCompleted;
             _observedTab.NavigationCompleted -= OnObservedTabNavigationCompleted;
+            _observedTab.RevealRequested -= OnObservedTabRevealRequested;
+            _observedTab.ViewStateProvider = null;
         }
 
         _observedTab = tab;
@@ -347,12 +335,19 @@ public sealed partial class ExplorerPaneControl : UserControl
         {
             _observedTab.PropertyChanged += OnObservedTabPropertyChanged;
             _observedTab.ItemsResetting += OnObservedTabItemsResetting;
+            _observedTab.ItemsRemoving += OnObservedTabItemsRemoving;
             _observedTab.ItemsResetCompleted += OnObservedTabItemsResetCompleted;
             _observedTab.NavigationCompleted += OnObservedTabNavigationCompleted;
+            _observedTab.RevealRequested += OnObservedTabRevealRequested;
+            _observedTab.ViewStateProvider = CaptureViewState;
         }
 
         UpdateViewModeVisibility();
         UpdateSortIndicators();
+        _typeAhead.Reset();
+        _isFilterFocused = false;
+        UpdateFilterLayout();
+        ApplyPendingReveal();
     }
 
     private void OnObservedTabItemsResetting(object? sender, EventArgs e)
@@ -360,15 +355,71 @@ public sealed partial class ExplorerPaneControl : UserControl
         CancelPendingInlineRename();
         CancelInlineRename();
         EndSelectionDrag(pointer: null);
+        HoldFocusInPane();
         DiagnosticTrace.Record("Pane detach ItemsSource before reset");
         DetailsListView.ItemsSource = null;
         ThumbnailsGridView.ItemsSource = null;
+    }
+
+    private void OnObservedTabItemsRemoving(object? sender, IReadOnlyList<FileSystemItem> leaving)
+    {
+        if (XamlRoot is not null
+            && FocusManager.GetFocusedElement(XamlRoot) is Microsoft.UI.Xaml.Controls.Primitives.SelectorItem { Content: FileSystemItem focused }
+            && leaving.Contains(focused))
+        {
+            HoldFocusInPane();
+            ReturnFocusToFileList();
+        }
     }
 
     private void OnObservedTabItemsResetCompleted(object? sender, EventArgs e)
     {
         DiagnosticTrace.Record("Pane reattach ItemsSource after reset");
         UpdateViewModeVisibility();
+        ReturnFocusToFileList();
+    }
+
+    // Removing the focused row would hand focus, and with it the active pane, to the other pane.
+    private void HoldFocusInPane()
+    {
+        if (XamlRoot is null || FocusManager.GetFocusedElement(XamlRoot) is TextBox)
+        {
+            return;
+        }
+
+        var current = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+        while (current is not null && !ReferenceEquals(current, this))
+        {
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        if (current is not null)
+        {
+            IsTabStop = true;
+            Focus(FocusState.Programmatic);
+        }
+    }
+
+    private void ReturnFocusToFileList()
+    {
+        if (!IsTabStop)
+        {
+            return;
+        }
+
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), this))
+            {
+                // An empty folder has no row to take it; the pane keeps the focus then.
+                if (!GetActiveListViewBase().Focus(FocusState.Programmatic))
+                {
+                    return;
+                }
+            }
+
+            IsTabStop = false;
+        });
     }
 
     private void OnObservedTabPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -380,6 +431,10 @@ public sealed partial class ExplorerPaneControl : UserControl
         else if (e.PropertyName is nameof(ExplorerTabViewModel.SortColumn) or nameof(ExplorerTabViewModel.SortDirection))
         {
             UpdateSortIndicators();
+        }
+        else if (e.PropertyName == nameof(ExplorerTabViewModel.FilterText))
+        {
+            UpdateFilterLayout();
         }
     }
 
@@ -573,33 +628,6 @@ public sealed partial class ExplorerPaneControl : UserControl
         {
             await RunSafeAsync(() => tab.NavigateAsync(segment.FullPath), "切換路徑");
         }
-    }
-
-    private async void OnPathEditBoxKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key == VirtualKey.Enter && Pane?.SelectedTab is { } tab)
-        {
-            var path = PathEditBox.Text;
-            HidePathEditBox();
-            e.Handled = true;
-            await RunSafeAsync(() => tab.NavigateAsync(path), "導覽至路徑");
-        }
-        else if (e.Key == VirtualKey.Escape)
-        {
-            HidePathEditBox();
-            e.Handled = true;
-        }
-    }
-
-    private void OnPathEditBoxLostFocus(object sender, RoutedEventArgs e)
-    {
-        HidePathEditBox();
-    }
-
-    private void HidePathEditBox()
-    {
-        PathEditBox.Visibility = Visibility.Collapsed;
-        BreadcrumbContainer.Visibility = Visibility.Visible;
     }
 
     private void OnSortNameClick(object sender, RoutedEventArgs e) => HandleSortClick(FileSortColumn.Name);
@@ -874,8 +902,31 @@ public sealed partial class ExplorerPaneControl : UserControl
         }
     }
 
+    private void OnThumbnailsContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        UpdateIconRequest(args);
+    }
+
+    private void UpdateIconRequest(ContainerContentChangingEventArgs args)
+    {
+        if (args.Item is not FileSystemItem item)
+        {
+            return;
+        }
+
+        if (args.InRecycleQueue)
+        {
+            _observedTab?.OnItemRecycled(item);
+        }
+        else
+        {
+            _observedTab?.OnItemRealized(item);
+        }
+    }
+
     private void OnDetailsListViewContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
+        UpdateIconRequest(args);
         if (args.InRecycleQueue || ColumnLayout is null)
         {
             return;
@@ -1777,78 +1828,6 @@ public sealed partial class ExplorerPaneControl : UserControl
         }
 
         return null;
-    }
-
-    private async void OnFileDragItemsStarting(object sender, DragItemsStartingEventArgs e)
-    {
-        CancelPendingInlineRename();
-        CancelInlineRename();
-
-        var dragged = e.Items.OfType<FileSystemItem>().ToList();
-        if (dragged.Count == 0)
-        {
-            return;
-        }
-
-        await RunSafeAsync(async () =>
-        {
-            var storageItems = new List<IStorageItem>();
-            foreach (var item in dragged)
-            {
-                try
-                {
-                    if (item.IsDirectory && Directory.Exists(item.FullPath))
-                    {
-                        storageItems.Add(await StorageFolder.GetFolderFromPathAsync(item.FullPath));
-                    }
-                    else if (File.Exists(item.FullPath))
-                    {
-                        storageItems.Add(await StorageFile.GetFileFromPathAsync(item.FullPath));
-                    }
-                }
-                catch (Exception ex)
-                {
-                    DiagnosticTrace.Record($"Drag item skipped: {item.FullPath} ({ex.Message})");
-                }
-            }
-
-            if (storageItems.Count > 0)
-            {
-                e.Data.SetStorageItems(storageItems);
-                e.Data.RequestedOperation = DataPackageOperation.Copy | DataPackageOperation.Move;
-            }
-        }, "開始拖曳項目");
-    }
-
-    private void OnAreaDragOver(object sender, DragEventArgs e)
-    {
-        if (e.DataView.Contains(StandardDataFormats.StorageItems))
-        {
-            var isCtrl = e.Modifiers.HasFlag(Windows.ApplicationModel.DataTransfer.DragDrop.DragDropModifiers.Control);
-            e.AcceptedOperation = isCtrl ? DataPackageOperation.Copy : DataPackageOperation.Move;
-        }
-    }
-
-    private async void OnAreaDrop(object sender, DragEventArgs e)
-    {
-        if (Pane?.SelectedTab is not { } tab || !e.DataView.Contains(StandardDataFormats.StorageItems))
-        {
-            return;
-        }
-
-        var isMove = e.AcceptedOperation == DataPackageOperation.Move;
-        var targetPath = tab.CurrentPath;
-        await RunSafeAsync(async () =>
-        {
-            var items = await e.DataView.GetStorageItemsAsync();
-            var paths = items.Select(i => i.Path).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
-            if (paths.Count == 0)
-            {
-                return;
-            }
-
-            FilesDropped?.Invoke(this, (paths, targetPath, isMove));
-        }, "放下拖曳項目");
     }
 
     private static int GetSafeDoubleClickTimeMs()

@@ -10,6 +10,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage.Pickers;
 using Windows.System;
 using Windows.UI.Core;
@@ -32,6 +33,10 @@ public sealed partial class MainWindow : Window
     private double _dragStartSecondPaneWidth;
     private double _dragCombinedPaneWeight;
     private bool _hasSavedOnClose;
+    private bool _isUndoing;
+    private string? _treePath;
+    private CancellationTokenSource? _treeSyncCts;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _driveTimer;
 
     public MainWindow(
         MainViewModel viewModel,
@@ -56,6 +61,7 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
 
+        _fileOperationService.OwnerWindow = WindowNative.GetWindowHandle(this);
         TrySetWindowIcon();
         _themeService.Initialize(this);
 
@@ -66,6 +72,7 @@ public sealed partial class MainWindow : Window
 
         ViewModel.ConfigureDispatcher(action => DispatcherQueue.TryEnqueue(() => action()));
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        ViewModel.Settings.PropertyChanged += OnSettingsPropertyChanged;
         ViewModel.BookmarksBar.PropertyChanged += OnBookmarksBarPropertyChanged;
         UpdateBookmarksBarVisibility();
 
@@ -78,12 +85,38 @@ public sealed partial class MainWindow : Window
             UIElement.PointerWheelChangedEvent,
             new PointerEventHandler(OnRootPointerWheelChanged),
             handledEventsToo: true);
+        RootGrid.AddHandler(
+            UIElement.PointerPressedEvent,
+            new PointerEventHandler(OnRootPointerPressed),
+            handledEventsToo: true);
+        RootGrid.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(OnRootEnterKeyDown), handledEventsToo: true);
+        Clipboard.ContentChanged += OnClipboardContentChanged;
+        Activated += OnWindowActivated;
+        _driveTimer = DispatcherQueue.CreateTimer();
+        _driveTimer.Interval = TimeSpan.FromSeconds(5);
+        _driveTimer.Tick += OnDriveTimerTick;
         RootGrid.Loaded += OnRootLoaded;
         AppWindow.Closing += OnAppWindowClosing;
         Closed += OnWindowClosed;
     }
 
     public MainViewModel ViewModel { get; }
+
+    /// <summary>Shows the existing window when the user launches the app again.</summary>
+    public void BringToFront()
+    {
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
+        {
+            presenter.Restore();
+        }
+
+        Activate();
+        SetForegroundWindow(WindowNative.GetWindowHandle(this));
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr windowHandle);
 
     private void TrySetWindowIcon()
     {
@@ -106,17 +139,38 @@ public sealed partial class MainWindow : Window
         RootGrid.Loaded -= OnRootLoaded;
         await ViewModel.InitializeAsync(_preloadedSettings);
         UpdateLayoutColumns();
+        if (ViewModel.Settings.AutoRefreshDrives)
+        {
+            _driveTimer.Start();
+        }
+
+        if (ViewModel.Settings.AutoSyncTreeToFolder)
+        {
+            await SyncTreeToActiveFolderAsync();
+        }
     }
 
-    private void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    private async void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
+        if (ViewModel.FileTasks.Count > 0)
+        {
+            args.Cancel = true;
+            await RunSafeAsync(ConfirmCloseWithRunningTasksAsync, "關閉程式");
+            return;
+        }
+
         SaveStateBeforeClose(captureWindowState: true);
     }
 
     private void OnWindowClosed(object sender, WindowEventArgs args)
     {
         SaveStateBeforeClose(captureWindowState: false);
+        _driveTimer.Stop();
+        _treeSyncCts?.Cancel();
+        Clipboard.ContentChanged -= OnClipboardContentChanged;
+        Activated -= OnWindowActivated;
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        ViewModel.Settings.PropertyChanged -= OnSettingsPropertyChanged;
         ViewModel.BookmarksBar.PropertyChanged -= OnBookmarksBarPropertyChanged;
         ViewModel.Dispose();
     }
@@ -331,9 +385,17 @@ public sealed partial class MainWindow : Window
 
     private void WirePaneEvents(ExplorerPaneControl paneControl)
     {
-        paneControl.PaneActivated += (_, pane) => ViewModel.SetActivePane(pane);
+        paneControl.PaneActivated += async (_, pane) =>
+        {
+            ViewModel.SetActivePane(pane);
+            await SyncTreeToActiveFolderAsync();
+        };
         paneControl.ClosePaneRequested += async (_, pane) => await ViewModel.ClosePaneAsync(pane);
-        paneControl.SelectionOrNavigationChanged += (_, _) => ViewModel.UpdateStatusFromActivePane();
+        paneControl.SelectionOrNavigationChanged += async (_, _) =>
+        {
+            ViewModel.UpdateStatusFromActivePane();
+            await SyncTreeToActiveFolderAsync();
+        };
         paneControl.OpenItemRequested += async (_, item) => await HandleOpenItemAsync(paneControl, item);
         paneControl.RunAsAdminRequested += (_, path) => HandleRunAsAdmin(path);
         paneControl.OpenWithRequested += (_, path) => HandleOpenWith(path);
@@ -348,9 +410,9 @@ public sealed partial class MainWindow : Window
         paneControl.PinBookmarkRequested += async (_, path) => await HandlePinBookmarkAsync(path);
         paneControl.CopyRequested += async (_, items) => await HandleCopyOrCutAsync(items, isCut: false);
         paneControl.CutRequested += async (_, items) => await HandleCopyOrCutAsync(items, isCut: true);
-        paneControl.PasteRequested += async (_, _) => await HandlePasteAsync(paneControl);
+        paneControl.PasteRequested += async (_, _) => await RevealingNewItemsAsync(paneControl, () => HandlePasteAsync(paneControl));
         paneControl.PasteIntoFolderRequested += async (_, dir) => await HandlePasteIntoFolderAsync(paneControl, dir);
-        paneControl.DuplicateRequested += async (_, items) => await HandleDuplicateAsync(paneControl, items);
+        paneControl.DuplicateRequested += async (_, items) => await RevealingNewItemsAsync(paneControl, () => HandleDuplicateAsync(paneControl, items));
         paneControl.CopyToFolderRequested += async (_, items) => await HandleCopyOrMoveToFolderAsync(paneControl, items, isMove: false);
         paneControl.MoveToFolderRequested += async (_, items) => await HandleCopyOrMoveToFolderAsync(paneControl, items, isMove: true);
         paneControl.CopyPathRequested += (_, paths) => HandleCopyPaths(paths);
@@ -359,9 +421,9 @@ public sealed partial class MainWindow : Window
             await ViewModel.CopyOrMoveToOtherPaneAsync(items.Select(i => i.FullPath).ToList(), isMove: false);
         paneControl.MoveToOtherPaneRequested += async (_, items) =>
             await ViewModel.CopyOrMoveToOtherPaneAsync(items.Select(i => i.FullPath).ToList(), isMove: true);
-        paneControl.CompressToZipRequested += async (_, items) => await HandleCompressToZipAsync(paneControl, items);
-        paneControl.ExtractZipHereRequested += async (_, item) => await HandleExtractZipHereAsync(paneControl, item);
-        paneControl.ExtractZipToFolderRequested += async (_, item) => await HandleExtractZipToFolderAsync(paneControl, item);
+        paneControl.CompressToZipRequested += async (_, items) => await RevealingNewItemsAsync(paneControl, () => HandleCompressToZipAsync(paneControl, items));
+        paneControl.ExtractZipHereRequested += async (_, item) => await RevealingNewItemsAsync(paneControl, () => HandleExtractZipHereAsync(paneControl, item));
+        paneControl.ExtractZipToFolderRequested += async (_, item) => await RevealingNewItemsAsync(paneControl, () => HandleExtractZipToFolderAsync(paneControl, item));
         paneControl.RenameRequested += async (_, item) => await HandleRenameAsync(paneControl, item);
         paneControl.DeleteRequested += async (_, req) => await HandleDeleteAsync(paneControl, req.Items, req.Permanent);
         paneControl.NewFolderRequested += async (_, _) => await HandleCreateNewItemAsync(paneControl, isFolder: true);
@@ -373,9 +435,11 @@ public sealed partial class MainWindow : Window
         paneControl.SystemContextMenuRequested += (_, paths) => HandleShowSystemContextMenu(paths);
         paneControl.SystemBackgroundContextMenuRequested += (_, dir) => HandleShowSystemBackgroundContextMenu(dir);
         paneControl.ShowPropertiesRequested += (_, path) => HandleShowProperties(path);
-        paneControl.FilesDropped += async (_, drop) => await HandleFilesDroppedAsync(paneControl, drop.Paths, drop.Destination, drop.IsMove);
+        paneControl.FilesDropped += async (_, drop) => await RevealingNewItemsAsync(paneControl, () => HandleFilesDroppedAsync(paneControl, drop.Paths, drop.Destination, drop.IsMove));
         paneControl.ColumnWidthsChanged += async (_, _) => await ViewModel.SaveSettingsAsync();
         paneControl.FirstLevelSystemMenuProvider = ResolveFirstLevelSystemMenu;
+        paneControl.UndoDescriptionProvider = () => _fileOperationService.History.Peek()?.Description;
+        paneControl.UndoRequested += async (_, _) => await RunSafeAsync(HandleUndoAsync, "復原");
         paneControl.InlineRenameHandler = (item, newName) => CommitRenameAsync(paneControl, item, newName);
     }
 
@@ -476,6 +540,27 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Selects whatever appeared in the pane's folder while the operation ran.</summary>
+    private static async Task RevealingNewItemsAsync(ExplorerPaneControl paneControl, Func<Task> operation)
+    {
+        var tab = paneControl.Pane?.SelectedTab;
+        var directory = tab?.CurrentPath;
+        var before = tab?.Items.Select(i => i.FullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        await operation();
+
+        if (tab is null || before is null || !string.Equals(tab.CurrentPath, directory, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var added = tab.Items.Select(i => i.FullPath).Where(p => !before.Contains(p)).ToList();
+        if (added.Count > 0)
+        {
+            tab.RequestReveal(added);
+        }
+    }
+
     private async Task HandleCopyOrCutAsync(IReadOnlyList<FileSystemItem> items, bool isCut)
     {
         if (items.Count == 0)
@@ -485,7 +570,9 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            await _fileOperationService.CopyToClipboardAsync(items.Select(i => i.FullPath).ToList(), isCut);
+            var paths = items.Select(i => i.FullPath).ToList();
+            await _fileOperationService.CopyToClipboardAsync(paths, isCut);
+            ViewModel.CutItems.Set(isCut ? paths : []);
             ViewModel.ShowBanner(isCut
                 ? $"已剪下 {items.Count} 個項目至剪貼簿。"
                 : $"已複製 {items.Count} 個項目至剪貼簿。");
@@ -530,13 +617,13 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            var count = await _fileOperationService.DuplicateItemsAsync(items.Select(i => i.FullPath).ToList());
+            var result = await _fileOperationService.DuplicateItemsAsync(items.Select(i => i.FullPath).ToList());
             if (paneControl.Pane?.SelectedTab is not null)
             {
                 await paneControl.Pane.SelectedTab.RefreshAsync();
             }
 
-            ViewModel.ShowBanner($"已建立 {count} 個項目複本。");
+            ViewModel.ShowOperationResult(result, $"已建立 {result.CompletedCount} 個項目複本。");
         }
         catch (Exception ex)
         {
@@ -571,16 +658,12 @@ public sealed partial class MainWindow : Window
             }
 
             var paths = items.Select(i => i.FullPath).ToList();
-            if (isMove)
-            {
-                await _fileOperationService.MoveItemsAsync(paths, folder.Path);
-                ViewModel.ShowBanner($"已移動 {paths.Count} 個項目至「{folder.Name}」。");
-            }
-            else
-            {
-                await _fileOperationService.CopyItemsAsync(paths, folder.Path);
-                ViewModel.ShowBanner($"已複製 {paths.Count} 個項目至「{folder.Name}」。");
-            }
+            var result = isMove
+                ? await _fileOperationService.MoveItemsAsync(paths, folder.Path)
+                : await _fileOperationService.CopyItemsAsync(paths, folder.Path);
+            ViewModel.ShowOperationResult(result, isMove
+                ? $"已移動 {result.CompletedCount} 個項目至「{folder.Name}」。"
+                : $"已複製 {result.CompletedCount} 個項目至「{folder.Name}」。");
 
             if (paneControl.Pane?.SelectedTab is not null)
             {
@@ -669,10 +752,20 @@ public sealed partial class MainWindow : Window
         try
         {
             var destZip = Path.Combine(tab.CurrentPath, fileName);
-            var createdPath = await _fileOperationService.CompressToZipAsync(
-                items.Select(i => i.FullPath).ToList(),
-                destZip);
+            var createdPath = string.Empty;
+            var completed = await RunFileTaskAsync(
+                _localizationService.GetFormatted("Task_Compressing", "正在壓縮「{0}」", fileName),
+                async (token, progress) => createdPath = await _fileOperationService.CompressToZipAsync(
+                    items.Select(i => i.FullPath).ToList(),
+                    destZip,
+                    token,
+                    progress));
             await tab.RefreshAsync();
+            if (!completed)
+            {
+                return;
+            }
+
             ViewModel.ShowBanner($"已壓縮為「{Path.GetFileName(createdPath)}」。");
         }
         catch (Exception ex)
@@ -699,8 +792,13 @@ public sealed partial class MainWindow : Window
             }
 
             var targetDir = PathHelper.EnsureUniquePath(Path.Combine(tab.CurrentPath, folderName));
-            await _fileOperationService.ExtractZipAsync(zipItem.FullPath, targetDir);
+            var completed = await ExtractWithProgressAsync(zipItem, targetDir);
             await tab.RefreshAsync();
+            if (!completed)
+            {
+                return;
+            }
+
             ViewModel.ShowBanner($"已解壓縮至「{Path.GetFileName(targetDir)}」。");
         }
         catch (Exception ex)
@@ -727,18 +825,127 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            await _fileOperationService.ExtractZipAsync(zipItem.FullPath, folder.Path);
+            var completed = await ExtractWithProgressAsync(zipItem, folder.Path);
             if (paneControl.Pane?.SelectedTab is not null)
             {
                 await paneControl.Pane.SelectedTab.RefreshAsync();
             }
 
-            ViewModel.ShowBanner($"已解壓縮至「{folder.Name}」。");
+            if (completed)
+            {
+                ViewModel.ShowBanner($"已解壓縮至「{folder.Name}」。");
+            }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "解壓縮至指定資料夾失敗。");
             ViewModel.ShowBanner($"解壓縮失敗：{ex.Message}");
+        }
+    }
+
+    private Task<bool> ExtractWithProgressAsync(FileSystemItem zipItem, string destination) => RunFileTaskAsync(
+        _localizationService.GetFormatted("Task_Extracting", "正在解壓縮「{0}」", zipItem.Name),
+        (token, progress) => _fileOperationService.ExtractZipAsync(zipItem.FullPath, destination, token, progress));
+
+    /// <returns>False when the user cancelled.</returns>
+    private async Task<bool> RunFileTaskAsync(string title, Func<CancellationToken, IProgress<ArchiveProgress>, Task> work)
+    {
+        using var task = new FileTaskViewModel(title);
+        ViewModel.FileTasks.Add(task);
+        try
+        {
+            var running = work(task.Token, new Progress<ArchiveProgress>(task.Report));
+            task.Completion = running;
+            await running;
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            ViewModel.ShowBanner(_localizationService.GetString("Task_Cancelled", "已取消，未完成的檔案已清除。"));
+            return false;
+        }
+        finally
+        {
+            ViewModel.FileTasks.Remove(task);
+        }
+    }
+
+    // Closing mid-task would leave a half-written file behind.
+    private async Task ConfirmCloseWithRunningTasksAsync()
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootGrid.XamlRoot,
+            Title = _localizationService.GetString("Task_CloseTitle", "壓縮／解壓縮尚未完成"),
+            Content = _localizationService.GetString("Task_CloseContent", "要取消進行中的工作並關閉程式嗎？"),
+            PrimaryButtonText = _localizationService.GetString("Task_ClosePrimary", "取消工作並關閉"),
+            CloseButtonText = _localizationService.GetString("Dialog_Cancel", "取消"),
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        var running = ViewModel.FileTasks.ToList();
+        running.ForEach(t => t.Cancel());
+        try
+        {
+            await Task.WhenAll(running.Select(t => t.Completion));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "關閉前取消工作。");
+        }
+
+        ViewModel.FileTasks.Clear();
+        Close();
+    }
+
+    private async Task HandleUndoAsync()
+    {
+        if (_isUndoing)
+        {
+            return;
+        }
+
+        _isUndoing = true;
+        try
+        {
+            var result = await _fileOperationService.UndoAsync();
+            if (result is null)
+            {
+                ViewModel.ShowBanner(_localizationService.GetString("Undo_Nothing", "沒有可復原的操作。"));
+                return;
+            }
+
+            var restored = result.RestoredPaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var pane in new[] { ViewModel.LeftPane, ViewModel.RightPane, ViewModel.ThirdPane })
+            {
+                if (pane.SelectedTab is { } tab)
+                {
+                    await tab.RefreshAsync();
+                }
+            }
+
+            var active = ViewModel.ActiveTab;
+            var visible = active?.Items.Where(i => restored.Contains(i.FullPath)).Select(i => i.FullPath).ToList();
+            if (visible is { Count: > 0 })
+            {
+                active!.RequestReveal(visible);
+            }
+
+            ViewModel.ShowBanner(result.FailedCount == 0
+                ? _localizationService.GetFormatted("Undo_Done", "已復原：{0}。", result.Action.Description)
+                : _localizationService.GetFormatted(
+                    "Undo_Partial",
+                    "復原{0}時，有 {1} 個項目無法還原（已不存在或原名稱已被使用）。",
+                    result.Action.Description,
+                    result.FailedCount));
+        }
+        finally
+        {
+            _isUndoing = false;
         }
     }
 
@@ -753,8 +960,7 @@ public sealed partial class MainWindow : Window
         try
         {
             var createdPath = await _fileOperationService.CreateFileAsync(tab.CurrentPath, defaultFileName);
-            await tab.RefreshAsync();
-            ViewModel.ShowBanner($"已建立「{Path.GetFileName(createdPath)}」。");
+            await RevealCreatedItemAsync(tab, createdPath);
         }
         catch (Exception ex)
         {
@@ -866,15 +1072,17 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            var count = await _fileOperationService.PasteFromClipboardAsync(targetDirectory);
-            if (count > 0)
+            var result = await _fileOperationService.PasteFromClipboardAsync(targetDirectory);
+            if (result.RequestedCount > 0)
             {
                 if (paneControl.Pane?.SelectedTab is not null)
                 {
                     await paneControl.Pane.SelectedTab.RefreshAsync();
                 }
 
-                ViewModel.ShowBanner($"已貼上 {count} 個項目至「{PathHelper.GetDisplayName(targetDirectory)}」。");
+                ViewModel.ShowOperationResult(
+                    result,
+                    $"已貼上 {result.CompletedCount} 個項目至「{PathHelper.GetDisplayName(targetDirectory)}」。");
             }
         }
         catch (Exception ex)
@@ -894,11 +1102,11 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            var count = await _fileOperationService.PasteFromClipboardAsync(tab.CurrentPath);
-            if (count > 0)
+            var result = await _fileOperationService.PasteFromClipboardAsync(tab.CurrentPath);
+            if (result.RequestedCount > 0)
             {
                 await tab.RefreshAsync();
-                ViewModel.ShowBanner($"已貼上 {count} 個項目。");
+                ViewModel.ShowOperationResult(result, $"已貼上 {result.CompletedCount} 個項目。");
             }
         }
         catch (Exception ex)
@@ -916,23 +1124,18 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            if (isMove)
-            {
-                await _fileOperationService.MoveItemsAsync(paths, destination);
-            }
-            else
-            {
-                await _fileOperationService.CopyItemsAsync(paths, destination);
-            }
+            var result = isMove
+                ? await _fileOperationService.MoveItemsAsync(paths, destination)
+                : await _fileOperationService.CopyItemsAsync(paths, destination);
 
             if (paneControl.Pane?.SelectedTab is not null)
             {
                 await paneControl.Pane.SelectedTab.RefreshAsync();
             }
 
-            ViewModel.ShowBanner(isMove
-                ? $"已移動 {paths.Count} 個項目。"
-                : $"已複製 {paths.Count} 個項目。");
+            ViewModel.ShowOperationResult(result, isMove
+                ? $"已移動 {result.CompletedCount} 個項目。"
+                : $"已複製 {result.CompletedCount} 個項目。");
         }
         catch (Exception ex)
         {
@@ -986,10 +1189,16 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            await _fileOperationService.RenameItemAsync(item.FullPath, trimmed);
-            if (paneControl.Pane?.SelectedTab is not null)
+            // Committing by clicking elsewhere must not pull the selection back.
+            var wasSelected = paneControl.GetSelectedItems().Contains(item);
+            var newPath = await _fileOperationService.RenameItemAsync(item.FullPath, trimmed);
+            if (paneControl.Pane?.SelectedTab is { } tab)
             {
-                await paneControl.Pane.SelectedTab.RefreshAsync();
+                await tab.RefreshAsync();
+                if (wasSelected)
+                {
+                    tab.RequestReveal([newPath]);
+                }
             }
 
             return true;
@@ -1031,15 +1240,20 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            await _fileOperationService.DeleteItemsAsync(items.Select(i => i.FullPath).ToList(), permanent);
+            var result = await _fileOperationService.DeleteItemsAsync(
+                items.Select(i => i.FullPath).ToList(),
+                permanent);
             if (paneControl.Pane?.SelectedTab is not null)
             {
                 await paneControl.Pane.SelectedTab.RefreshAsync();
             }
 
-            ViewModel.ShowBanner(permanent
-                ? $"已永久刪除 {items.Count} 個項目。"
-                : $"已將 {items.Count} 個項目移至資源回收筒。");
+            ViewModel.ShowOperationResult(
+                result,
+                permanent
+                    ? $"已永久刪除 {result.CompletedCount} 個項目。"
+                    : $"已將 {result.CompletedCount} 個項目移至資源回收筒。",
+                isRecycle: !permanent);
         }
         catch (Exception ex)
         {
@@ -1056,47 +1270,24 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var inputBox = new TextBox
-        {
-            Text = isFolder ? "新資料夾" : "新增文字文件.txt",
-            MinWidth = 320
-        };
-
-        var dialog = new ContentDialog
-        {
-            XamlRoot = RootGrid.XamlRoot,
-            Title = isFolder
-                ? _localizationService.GetString("NewFolder_Title", "新增資料夾")
-                : _localizationService.GetString("NewFile_Title", "新增空白檔案"),
-            PrimaryButtonText = _localizationService.GetString("Dialog_Create", "建立"),
-            CloseButtonText = _localizationService.GetString("Dialog_Cancel", "取消"),
-            DefaultButton = ContentDialogButton.Primary,
-            Content = inputBox
-        };
-
-        inputBox.SelectAll();
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
-        {
-            return;
-        }
-
         try
         {
-            if (isFolder)
-            {
-                await _fileOperationService.CreateFolderAsync(tab.CurrentPath, inputBox.Text);
-            }
-            else
-            {
-                await _fileOperationService.CreateFileAsync(tab.CurrentPath, inputBox.Text);
-            }
-
-            await tab.RefreshAsync();
+            var createdPath = isFolder
+                ? await _fileOperationService.CreateFolderAsync(tab.CurrentPath, "新資料夾")
+                : await _fileOperationService.CreateFileAsync(tab.CurrentPath, "新增文字文件.txt");
+            await RevealCreatedItemAsync(tab, createdPath);
         }
         catch (Exception ex)
         {
             ViewModel.ShowBanner($"建立失敗：{ex.Message}");
         }
+    }
+
+    private static async Task RevealCreatedItemAsync(ExplorerTabViewModel tab, string createdPath)
+    {
+        tab.FilterText = string.Empty;
+        await tab.RefreshAsync();
+        tab.RequestReveal([createdPath], beginRename: true);
     }
 
     private async Task RunSafeAsync(Func<Task> action, string operationName)
@@ -1272,6 +1463,146 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    // Drop targets outside the panes
+    private async void OnDropTargetDragEnter(object sender, DragEventArgs e)
+    {
+        await RunSafeAsync(() => FileDragDrop.ReadExternalPathsAsync(e), "讀取拖曳項目");
+    }
+
+    private void OnFolderTreeDragOver(object sender, DragEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: FolderTreeNode node })
+        {
+            FileDragDrop.Over(e, node.FullPath);
+        }
+    }
+
+    private async void OnFolderTreeDrop(object sender, DragEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: FolderTreeNode node })
+        {
+            await DropOnFolderAsync(e, node.FullPath);
+        }
+    }
+
+    private void OnBookmarkDragOver(object sender, DragEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BookmarkItem bookmark })
+        {
+            FileDragDrop.Over(e, bookmark.Path);
+        }
+    }
+
+    private async void OnBookmarkDrop(object sender, DragEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: BookmarkItem bookmark })
+        {
+            await DropOnFolderAsync(e, bookmark.Path);
+        }
+    }
+
+    private async Task DropOnFolderAsync(DragEventArgs e, string destination)
+    {
+        await RunSafeAsync(async () =>
+        {
+            if (await FileDragDrop.DropAsync(e, destination) is { } drop)
+            {
+                await HandleFilesDroppedAsync(GetActivePaneControl(), drop.Paths, drop.Destination, drop.IsMove);
+            }
+        }, "放下拖曳項目");
+    }
+
+    private async void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SettingsViewModel.AutoSyncTreeToFolder))
+        {
+            if (ViewModel.Settings.AutoSyncTreeToFolder)
+            {
+                _treePath = null;
+                await SyncTreeToActiveFolderAsync();
+            }
+            else
+            {
+                _treeSyncCts?.Cancel();
+                _treePath = null;
+            }
+        }
+        else if (e.PropertyName == nameof(SettingsViewModel.AutoRefreshDrives))
+        {
+            if (ViewModel.Settings.AutoRefreshDrives)
+            {
+                _driveTimer.Start();
+                await RunSafeAsync(() => ViewModel.FolderTree.RefreshDrivesAsync(), "更新磁碟清單");
+            }
+            else
+            {
+                _driveTimer.Stop();
+            }
+        }
+    }
+
+    // The tree follows the folder shown in the active pane.
+    private async Task SyncTreeToActiveFolderAsync()
+    {
+        if (!ViewModel.Settings.AutoSyncTreeToFolder)
+        {
+            return;
+        }
+
+        var path = ViewModel.ActiveTab?.CurrentPath;
+        if (string.IsNullOrEmpty(path)
+            || !ViewModel.IsSidebarVisible
+            || string.Equals(path, _treePath, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _treePath = path;
+        _treeSyncCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _treeSyncCts = cts;
+
+        // Someone who navigated from quick access keeps that selection.
+        if (QuickAccessTreeView.SelectedItem is FolderTreeNode quick
+            && string.Equals(quick.FullPath, path, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        await RunSafeAsync(async () =>
+        {
+            var node = await ViewModel.FolderTree.RevealAsync(path, cts.Token);
+            if (node is null || cts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (cts.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                QuickAccessTreeView.SelectedItem = null;
+                DrivesTreeView.SelectedItem = node;
+                DrivesTreeView.UpdateLayout();
+                (DrivesTreeView.ContainerFromItem(node) as FrameworkElement)?.StartBringIntoView();
+            });
+        }, "同步資料夾樹");
+    }
+
+    // Plugged and unplugged drives show up without restarting.
+    private async void OnDriveTimerTick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    {
+        if (!ViewModel.Settings.AutoRefreshDrives)
+        {
+            return;
+        }
+
+        await RunSafeAsync(() => ViewModel.FolderTree.RefreshDrivesAsync(), "更新磁碟清單");
+    }
+
     // Folder tree handlers
     private async void OnFolderTreeExpanding(TreeView sender, TreeViewExpandingEventArgs args)
     {
@@ -1371,6 +1702,86 @@ public sealed partial class MainWindow : Window
         e.Handled = true;
     }
 
+    // A file row marks Enter as handled, so this has to hear handled events too.
+    private async void OnRootEnterKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        var onFileRow = e.OriginalSource is Microsoft.UI.Xaml.Controls.Primitives.SelectorItem { Content: FileSystemItem };
+        if (e.Key != VirtualKey.Enter
+            || (e.Handled && !onFileRow)
+            || e.OriginalSource is TextBox or Button
+            || IsModifierDown(VirtualKey.Control)
+            || IsModifierDown(VirtualKey.Menu)
+            || IsModifierDown(VirtualKey.Shift))
+        {
+            return;
+        }
+
+        var paneControl = GetActivePaneControl();
+        var selected = paneControl.GetSelectedItems();
+        if (selected.Count == 1)
+        {
+            e.Handled = true;
+            await RunSafeAsync(() => HandleOpenItemAsync(paneControl, selected[0]), "開啟項目");
+        }
+    }
+
+    private static bool IsModifierDown(VirtualKey key) =>
+        InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+    private async void OnRootPointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        var properties = e.GetCurrentPoint(RootGrid).Properties;
+        if ((!properties.IsXButton1Pressed && !properties.IsXButton2Pressed) || ViewModel.ActiveTab is not { } tab)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (properties.IsXButton1Pressed)
+        {
+            await RunSafeAsync(() => tab.GoBackAsync(), "上一頁");
+        }
+        else
+        {
+            await RunSafeAsync(() => tab.GoForwardAsync(), "下一頁");
+        }
+    }
+
+    private async void OnClipboardContentChanged(object? sender, object e) => await SyncCutItemsAsync();
+
+    private async void OnWindowActivated(object sender, Microsoft.UI.Xaml.WindowActivatedEventArgs args)
+    {
+        if (args.WindowActivationState != Microsoft.UI.Xaml.WindowActivationState.Deactivated)
+        {
+            await SyncCutItemsAsync();
+        }
+    }
+
+    // Dims whatever the clipboard currently holds as "cut", including cuts made in other programs.
+    private async Task SyncCutItemsAsync()
+    {
+        try
+        {
+            var content = Clipboard.GetContent();
+            if (content.Contains(StandardDataFormats.StorageItems)
+                && content.RequestedOperation.HasFlag(DataPackageOperation.Move)
+                && !content.RequestedOperation.HasFlag(DataPackageOperation.Copy))
+            {
+                var items = await content.GetStorageItemsAsync();
+                ViewModel.CutItems.Set(items.Select(i => i.Path));
+            }
+            else
+            {
+                ViewModel.CutItems.Set([]);
+            }
+        }
+        catch (Exception ex)
+        {
+            // The clipboard can be busy or unavailable while the window is in the background.
+            _logger.LogDebug(ex, "讀取剪貼簿狀態失敗。");
+        }
+    }
+
     // Global keyboard shortcuts
     private async void OnRootKeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -1457,15 +1868,6 @@ public sealed partial class MainWindow : Window
             e.Handled = true;
             await RunSafeAsync(() => activeTab.GoUpAsync(), "上一層");
         }
-        else if (!ctrl && !alt && !shift && e.Key == VirtualKey.Enter && !isTextBox && e.OriginalSource is not Button)
-        {
-            var selected = activePaneControl.GetSelectedItems();
-            if (selected.Count == 1)
-            {
-                e.Handled = true;
-                await RunSafeAsync(() => HandleOpenItemAsync(activePaneControl, selected[0]), "開啟項目");
-            }
-        }
         else if (e.Key == VirtualKey.F2 && !isTextBox)
         {
             var selected = activePaneControl.GetSelectedItems();
@@ -1504,6 +1906,11 @@ public sealed partial class MainWindow : Window
             e.Handled = true;
             await RunSafeAsync(() => HandleCopyOrCutAsync(activePaneControl.GetSelectedItems(), isCut: false), "複製項目");
         }
+        else if (ctrl && !shift && !alt && e.Key == VirtualKey.Z && !isTextBox)
+        {
+            e.Handled = true;
+            await RunSafeAsync(HandleUndoAsync, "復原");
+        }
         else if (ctrl && !shift && e.Key == VirtualKey.A && !isTextBox)
         {
             activePaneControl.SelectAll();
@@ -1517,7 +1924,7 @@ public sealed partial class MainWindow : Window
         else if (ctrl && e.Key == VirtualKey.V && !isTextBox)
         {
             e.Handled = true;
-            await RunSafeAsync(() => HandlePasteAsync(activePaneControl), "貼上項目");
+            await RunSafeAsync(() => RevealingNewItemsAsync(activePaneControl, () => HandlePasteAsync(activePaneControl)), "貼上項目");
         }
         else if (e.Key == VirtualKey.Delete && !isTextBox)
         {

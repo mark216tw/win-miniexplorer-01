@@ -107,9 +107,10 @@ OnLaunched()
 | 服務 | 職責 |
 | --- | --- |
 | `FileSystemService` | 目錄列舉（隱藏檔過濾）、快速存取／磁碟節點、非同步磁碟空間、節流 `FileSystemWatcher` |
-| `ShellFileOperationService` | 剪貼簿（StorageItems 互通）、複製／移動／改名／刪除（資源回收筒 `SHFileOperationW`）、新增、建立複本、ZIP 壓縮／解壓縮（含 Zip-Slip 檢查）、以系統管理員身分執行、開啟、開啟方式、在 Explorer 顯示、終端機、複製文字、屬性視窗（`ShellExecuteExW`） |
+| `ShellFileOperationService` | 剪貼簿（StorageItems 互通）、複製／移動／刪除（經 `ShellFileOperation` 於 STA 執行緒呼叫 `IFileOperation`）、改名、新增、建立複本、ZIP 壓縮／解壓縮（含 Zip-Slip 檢查）、以系統管理員身分執行、開啟、開啟方式、在 Explorer 顯示、終端機、複製文字、屬性視窗（`ShellExecuteExW`） |
 | `ShellContextMenuService` | 透過 `IShellFolder` + `IContextMenu`/`IContextMenu2`/`IContextMenu3` + `SetWindowSubclass` 呼叫 Windows 原生 Shell 右鍵選單（含第三方擴充），支援項目與背景選單 |
 | `DirectorySortService` | 以目錄路徑為鍵（不分大小寫、正規化）記憶排序欄位與方向，載入／匯出至設定，變更時發出事件 |
+| `FileLoggerProvider` | 將 Warning 以上記錄由背景執行緒寫入 `logs/app.log`（1 MB 輪替） |
 | `ShellIconService` | 以 Shell 縮圖 API 取得圖示，`ConcurrentDictionary` 快取（上限 512 筆） |
 | `FilePreviewService` | 圖片／文字／不支援類型判斷，文字最多 64 KB 並偵測 BOM |
 | `JsonSettingsService` | `settings.json` 讀寫（原子寫入、`SemaphoreSlim` 防並發）、損毀備份、書籤匯入／匯出 |
@@ -124,7 +125,7 @@ OnLaunched()
   磁碟空間查詢，皆透過 `Task.Run` 或 async API。
 - **UI 派送**：`MainViewModel.ConfigureDispatcher` 注入
   `DispatcherQueue.TryEnqueue`，讓背景工作完成後安全回到 UI 執行緒。
-- **取消機制**：每個頁籤持有 `_loadCts`／`_iconCts`，每次導覽或篩選變更即取消前次工作。
+- **取消機制**：每個頁籤以 `_loadCts` 取消前次載入，並以 `VisibleIconLoader` 清空前次圖示佇列。
 - **批次更新**：`RangeObservableCollection.ReplaceAll` 以單次 `Reset` 通知取代逐筆 `Add`，
   避免大量項目造成 UI 卡頓。
 - **原地同步**：`SyncItemsInPlace` 在同目錄靜默重新整理時原地更新既有項目屬性，
@@ -139,16 +140,15 @@ OnLaunched()
         │
         ▼
 ExplorerTabViewModel.NavigateAsync(path)
-        │  推入 back history
+        │
         ▼
 LoadDirectoryInternalAsync(path)
         ├─ 取消前次載入
         ├─ FileSystemService.GetItemsAsync (Task.Run)
         ├─ Task.Run：篩選、排序、預填已快取圖示
-        ├─ 更新 CurrentPath / Breadcrumbs / 導覽旗標
+        ├─ 更新 CurrentPath / Breadcrumbs / 導覽歷史與旗標（僅載入成功時）
         ├─ Items.ReplaceAll(...) 或 SyncItemsInPlace(...)
-        ├─ AttachWatcher(path)（同目錄不重建）
-        └─ StartLazyIconLoading()（先 Task.Yield，再背景逐批載入）
+        └─ AttachWatcher(path)（同目錄不重建）
         │
         ▼
 UI 更新清單、狀態列、預覽窗格
@@ -170,7 +170,8 @@ ExplorerTabViewModel.LoadDirectoryInternalAsync(current, isSilentRefresh: true)
 ### 6.3 圖示延遲載入
 
 1. 載入目錄後，先以 `TryGetCachedIcon` 預填已快取圖示，讓清單立即可見。
-2. `LoadIconsSequentialAsync` 逐項取得未快取圖示，每 48 筆讓出 UI 執行緒。
+2. 清單的 `ContainerContentChanging` 通知 `VisibleIconLoader`，只為可見項目載入圖示
+   （同時最多 4 筆），捲離畫面者移出佇列。
 3. `ShellIconService` 依「資料夾／唯一圖示副檔名／一般副檔名」建立快取鍵，
    避免重複呼叫 Shell。
 
@@ -209,10 +210,11 @@ ExplorerTabViewModel.LoadDirectoryInternalAsync(current, isSilentRefresh: true)
 
 ## 9. 錯誤處理與記錄
 
-- 所有服務以 `ILogger<T>` 記錄警告／錯誤，正式版清除主控台 provider，避免輸出到主控台。
+- 所有服務以 `ILogger<T>` 記錄警告／錯誤，正式版清除主控台 provider，避免輸出到主控台；
+  Warning 以上寫入 `%AppData%\MiniExplorer\logs\app.log`。
 - `App.UnhandledException` 記錄未處理例外。
 - UI 操作失敗以 `MainViewModel.ShowBanner(...)` 顯示提示，3 秒後自動消失。
-- 目錄載入失敗時頁籤顯示 `InfoBar` 錯誤狀態；空資料夾顯示空狀態文字。
+- 目錄載入失敗時頁籤顯示 `InfoBar` 錯誤狀態並保留原資料夾清單；空資料夾顯示空狀態文字。
 
 ## 10. 測試架構
 
@@ -224,7 +226,9 @@ ExplorerTabViewModel.LoadDirectoryInternalAsync(current, isSilentRefresh: true)
 - `ExplorerTabViewModelTests`：導覽歷史、篩選排序、每目錄排序還原、原地更新、批次更新通知。
 - `ExplorerPaneViewModelTests`：頁籤鎖定／關閉／復原、工作階段還原、重複釋放安全。
 - `DirectorySortServiceTests`：排序偏好的設定、正規化、載入與匯出。
-- `ShellFileOperationServiceTests`：建立複本命名、ZIP 壓縮／解壓縮等檔案操作。
+- `ShellFileOperationServiceTests`：複製、移動、永久刪除、長路徑、建立複本命名、ZIP 壓縮／解壓縮。
+- `VisibleIconLoaderTests`、`FileLoggerProviderTests`、`SingleInstanceGuardTests`、`DropOperationResolverTests`：
+  圖示佇列、記錄輪替、單一實例與拖放規則。
 
 執行方式：
 

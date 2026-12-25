@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Com.MiniExplorer.Views.Controls"
     xmlns:models="using:Com.MiniExplorer.Models"
+    xmlns:viewmodels="using:Com.MiniExplorer.ViewModels"
     Title="mini檔案總管">
 
     <Grid
@@ -131,57 +132,6 @@
 
                 <AppBarSeparator Margin="2,0" />
 
-                <Button
-                    x:Uid="Toolbar_ImportBookmarks"
-                    AutomationProperties.Name="匯入書籤 (JSON)"
-                    Style="{StaticResource CompactIconButtonStyle}"
-                    Click="OnImportBookmarksClick">
-                    <Viewbox Width="16" Height="16">
-                        <Canvas Width="24" Height="24">
-                            <Path
-                                Data="M10 4 H19 A1 1 0 0 1 20 5 V20.5 L15 17.5 L10 20.5 Z"
-                                Stroke="{ThemeResource AppTextPrimaryBrush}"
-                                StrokeThickness="2"
-                                StrokeStartLineCap="Round"
-                                StrokeEndLineCap="Round"
-                                StrokeLineJoin="Round" />
-                            <Path
-                                Data="M2.5 12 H8.5 M5 8.5 L8.5 12 L5 15.5"
-                                Stroke="{ThemeResource AppTextPrimaryBrush}"
-                                StrokeThickness="2"
-                                StrokeStartLineCap="Round"
-                                StrokeEndLineCap="Round"
-                                StrokeLineJoin="Round" />
-                        </Canvas>
-                    </Viewbox>
-                </Button>
-                <Button
-                    x:Uid="Toolbar_ExportBookmarks"
-                    AutomationProperties.Name="匯出書籤 (JSON)"
-                    Style="{StaticResource CompactIconButtonStyle}"
-                    Click="OnExportBookmarksClick">
-                    <Viewbox Width="16" Height="16">
-                        <Canvas Width="24" Height="24">
-                            <Path
-                                Data="M4 4 H13 A1 1 0 0 1 14 5 V20.5 L9 17.5 L4 20.5 Z"
-                                Stroke="{ThemeResource AppTextPrimaryBrush}"
-                                StrokeThickness="2"
-                                StrokeStartLineCap="Round"
-                                StrokeEndLineCap="Round"
-                                StrokeLineJoin="Round" />
-                            <Path
-                                Data="M15.5 12 H21.5 M18.5 8.5 L22 12 L18.5 15.5"
-                                Stroke="{ThemeResource AppTextPrimaryBrush}"
-                                StrokeThickness="2"
-                                StrokeStartLineCap="Round"
-                                StrokeEndLineCap="Round"
-                                StrokeLineJoin="Round" />
-                        </Canvas>
-                    </Viewbox>
-                </Button>
-
-                <AppBarSeparator Margin="2,0" />
-
                 <ToggleButton
                     x:Name="SidebarToggleButton"
                     AutomationProperties.Name="顯示／隱藏側邊欄"
@@ -199,12 +149,28 @@
                     Click="OnTogglePreviewPaneClick">
                     <FontIcon Glyph="&#xE890;" FontSize="16" />
                 </ToggleButton>
+
+                <AppBarSeparator Margin="2,0" />
+
                 <Button
-                    x:Uid="Toolbar_Settings"
-                    AutomationProperties.Name="偏好設定"
-                    Style="{StaticResource CompactIconButtonStyle}"
-                    Click="OnOpenSettingsClick">
-                    <FontIcon Glyph="&#xE713;" FontSize="16" />
+                    x:Uid="Toolbar_BookmarkFile"
+                    AutomationProperties.Name="更多選項"
+                    Style="{StaticResource CompactIconButtonStyle}">
+                    <FontIcon Glyph="&#xE712;" FontSize="16" />
+                    <Button.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem x:Uid="Toolbar_ImportBookmarks" Text="匯入書籤 (JSON)..." Click="OnImportBookmarksClick">
+                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B5;" /></MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem x:Uid="Toolbar_ExportBookmarks" Text="匯出書籤 (JSON)..." Click="OnExportBookmarksClick">
+                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEDE1;" /></MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem x:Uid="Toolbar_SettingsMenu" Text="偏好設定" Click="OnOpenSettingsClick">
+                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE713;" /></MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                        </MenuFlyout>
+                    </Button.Flyout>
                 </Button>
             </StackPanel>
         </Grid>
@@ -218,6 +184,16 @@
             BorderBrush="{ThemeResource AppBorderBrush}"
             BorderThickness="0,0,0,1"
             Visibility="Collapsed">
+            <Border.ContextFlyout>
+                <MenuFlyout>
+                    <MenuFlyoutItem x:Uid="Toolbar_ImportBookmarks" Text="匯入書籤 (JSON)..." Click="OnImportBookmarksClick">
+                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B5;" /></MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                    <MenuFlyoutItem x:Uid="Toolbar_ExportBookmarks" Text="匯出書籤 (JSON)..." Click="OnExportBookmarksClick">
+                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEDE1;" /></MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                </MenuFlyout>
+            </Border.ContextFlyout>
             <ScrollViewer
                 HorizontalScrollBarVisibility="Auto"
                 VerticalScrollBarVisibility="Disabled"
@@ -234,11 +210,12 @@
                                 ToolTipService.ToolTip="{x:Bind Path}"
                                 AutomationProperties.Name="{x:Bind Name}"
                                 Click="OnBookmarkClick"
-                                PointerPressed="OnBookmarkPointerPressed">
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <FontIcon Glyph="&#xE8B7;" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" Foreground="{ThemeResource AppAccentBrush}" />
-                                    <TextBlock Text="{x:Bind Name}" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
-                                </StackPanel>
+                                PointerPressed="OnBookmarkPointerPressed"
+                                AllowDrop="True"
+                                DragEnter="OnDropTargetDragEnter"
+                                DragOver="OnBookmarkDragOver"
+                                Drop="OnBookmarkDrop">
+                                <TextBlock Text="{x:Bind Name}" FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
                                 <Button.ContextFlyout>
                                     <MenuFlyout>
                                         <MenuFlyoutItem Text="在新頁籤開啟" Tag="{x:Bind}" Click="OnBookmarkOpenNewTabClick" />
@@ -284,6 +261,8 @@
                         <TreeView
                             x:Name="QuickAccessTreeView"
                             SelectionMode="Single"
+                            CanDragItems="False"
+                            CanReorderItems="False"
                             ItemsSource="{x:Bind ViewModel.FolderTree.QuickAccessNodes, Mode=OneWay}"
                             Expanding="OnFolderTreeExpanding"
                             ItemInvoked="OnFolderTreeItemInvoked">
@@ -293,7 +272,13 @@
                                         Style="{StaticResource CompactTreeViewItemStyle}"
                                         MinHeight="{Binding RowHeight, Source={StaticResource SharedTypography}}"
                                         ItemsSource="{x:Bind Children}"
-                                        HasUnrealizedChildren="{x:Bind HasUnrealizedChildren, Mode=OneWay}">
+                                        HasUnrealizedChildren="{x:Bind HasUnrealizedChildren, Mode=OneWay}"
+                                        IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
+                                        Tag="{x:Bind}"
+                                        AllowDrop="True"
+                                        DragEnter="OnDropTargetDragEnter"
+                                        DragOver="OnFolderTreeDragOver"
+                                        Drop="OnFolderTreeDrop">
                                         <TreeViewItem.ContextFlyout>
                                             <MenuFlyout>
                                                 <MenuFlyoutItem Text="開啟" Tag="{x:Bind}" Click="OnFolderTreeOpenClick">
@@ -341,6 +326,8 @@
                         <TreeView
                             x:Name="DrivesTreeView"
                             SelectionMode="Single"
+                            CanDragItems="False"
+                            CanReorderItems="False"
                             ItemsSource="{x:Bind ViewModel.FolderTree.DriveNodes, Mode=OneWay}"
                             Expanding="OnFolderTreeExpanding"
                             ItemInvoked="OnFolderTreeItemInvoked">
@@ -350,7 +337,13 @@
                                         Style="{StaticResource CompactTreeViewItemStyle}"
                                         MinHeight="{Binding RowHeight, Source={StaticResource SharedTypography}}"
                                         ItemsSource="{x:Bind Children}"
-                                        HasUnrealizedChildren="{x:Bind HasUnrealizedChildren, Mode=OneWay}">
+                                        HasUnrealizedChildren="{x:Bind HasUnrealizedChildren, Mode=OneWay}"
+                                        IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
+                                        Tag="{x:Bind}"
+                                        AllowDrop="True"
+                                        DragEnter="OnDropTargetDragEnter"
+                                        DragOver="OnFolderTreeDragOver"
+                                        Drop="OnFolderTreeDrop">
                                         <TreeViewItem.ContextFlyout>
                                             <MenuFlyout>
                                                 <MenuFlyoutItem Text="開啟" Tag="{x:Bind}" Click="OnFolderTreeOpenClick">
@@ -471,6 +464,66 @@
                 Grid.Column="8"
                 Visibility="Collapsed"
                 ViewModel="{x:Bind ViewModel.PreviewPane, Mode=OneWay}" />
+
+            <!-- Running compress / extract tasks -->
+            <ItemsControl
+                Grid.Column="2"
+                Grid.ColumnSpan="7"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Margin="0,0,8,8"
+                ItemsSource="{x:Bind ViewModel.FileTasks, Mode=OneWay}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="viewmodels:FileTaskViewModel">
+                        <Border
+                            Width="340"
+                            Margin="0,4,0,0"
+                            Padding="12,8"
+                            Background="{ThemeResource AppCardBackgroundBrush}"
+                            BorderBrush="{ThemeResource AppBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource CardCornerRadius}">
+                            <Grid ColumnSpacing="8" RowSpacing="4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock
+                                    Text="{x:Bind Title}"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource CompactBodyTextStyle}"
+                                    TextTrimming="CharacterEllipsis"
+                                    FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
+                                <Button
+                                    Grid.Column="1"
+                                    x:Uid="FileTask_Cancel"
+                                    Content="取消"
+                                    AutomationProperties.Name="取消壓縮或解壓縮"
+                                    Padding="8,2"
+                                    FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
+                                    Command="{x:Bind CancelCommand}" />
+                                <ProgressBar
+                                    Grid.Row="1"
+                                    Grid.ColumnSpan="2"
+                                    Maximum="100"
+                                    Value="{x:Bind Percent, Mode=OneWay}" />
+                                <TextBlock
+                                    Grid.Row="2"
+                                    Grid.ColumnSpan="2"
+                                    Text="{x:Bind Detail, Mode=OneWay}"
+                                    Style="{StaticResource CompactCaptionTextStyle}"
+                                    TextTrimming="CharacterEllipsis"
+                                    FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
             <!-- Notification Banner -->
             <Border

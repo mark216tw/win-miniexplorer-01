@@ -4,6 +4,119 @@
 
 ---
 
+## 2026-12-25 - v1.8.4
+
+### 目標
+移除書籤列名稱前面的目錄圖示。
+
+### 變更
+- `src/MiniExplorer/Views/MainWindow.xaml`：移除 `BookmarksBarBorder` 項目範本內的 `FontIcon`（`&#xE8B7;`）及外層 `StackPanel`，僅保留書籤名稱 `TextBlock`。
+- `Directory.Build.props`：版本遞增至 `1.8.4`。
+
+### 問題與解法
+- 無。
+
+## 2026-12-25 - v1.8.3
+
+### 目標
+在目錄檔案清單上方的頁籤名稱前面增加顯示目錄圖示。
+
+### 變更
+- `src/MiniExplorer/Views/Controls/ExplorerPaneControl.xaml`：於 `PaneTabView` 的 `TabItemTemplate` 標題列 `TextBlock` 前方加入 `FontIcon`（`&#xE8B7;`，樣式與書籤列一致）。
+- `Directory.Build.props`：版本遞增至 `1.8.3`。
+
+### 問題與解法
+- 無。
+
+## 2026-12-25 - v1.8.2
+
+### 目標
+將「左側樹跟隨目前資料夾」與「磁碟清單自動更新」拆分為兩個獨立偏好設定選項（前者預設關閉，後者預設開啟）。
+
+### 變更
+- `src/MiniExplorer/Models/AppSettings.cs`：新增 `AutoSyncTreeToFolder`（預設 `false`）與 `AutoRefreshDrives`（預設 `true`）。
+- `src/MiniExplorer/ViewModels/SettingsViewModel.cs`：新增對應可觀察屬性，變更時觸發 `SettingsChanged` 並由 `LoadFrom` 載入。
+- `src/MiniExplorer/ViewModels/MainViewModel.cs`：`CreateSettingsSnapshot` 儲存兩個選項。
+- `src/MiniExplorer/Strings/zh-Hant/Resources.resw`：新增 `Settings_AutoSyncTreeToFolder.Text` 與 `Settings_AutoRefreshDrives.Text`。
+- `src/MiniExplorer/Views/MainWindow.SettingsDialog.cs`：抽出 `CreateToggleRow` 並於偏好設定對話框加入兩個獨立 `ToggleSwitch`。
+- `src/MiniExplorer/Views/MainWindow.xaml.cs`：分別依 `AutoSyncTreeToFolder` 控制 `SyncTreeToActiveFolderAsync`、依 `AutoRefreshDrives` 控制 `_driveTimer`，並監聽 `ViewModel.Settings.PropertyChanged` 即時套用。
+- `tests/MiniExplorer.Tests/Services/JsonSettingsServiceTests.cs`：補充兩個選項的預設值與序列化 round-trip 測試。
+- `Directory.Build.props`：版本遞增至 `1.8.2`。
+
+### 問題與解法
+- 無。
+
+## 2026-12-25 - v1.8.1
+
+### 目標
+簡化主工具列，將「偏好設定」移入更多 (`...`) 選單，並將更多按鈕移至工具列最右側。
+
+### 變更
+- `src/MiniExplorer/Views/MainWindow.xaml`：移除工具列獨立的「偏好設定」按鈕，在 `Toolbar_BookmarkFile` (`...`) 選單的「匯出書籤」下方加入分隔線與「偏好設定」項目，並將該按鈕移至工具列 `StackPanel` 最右端。
+- `src/MiniExplorer/Strings/zh-Hant/Resources.resw`：將 `Toolbar_BookmarkFile.ToolTipService.ToolTip` 更新為「更多選項」，將 `Toolbar_Settings.ToolTipService.ToolTip` 改為 `Toolbar_SettingsMenu.Text`。
+- `Directory.Build.props`：版本遞增至 `1.8.1`。
+
+### 問題與解法
+- 無。
+
+### 驗證
+- 已執行 `dotnet build` 確認編譯通過。
+
+## 2026-12-25 - v1.8.0
+
+### 目標
+執行介面／功能優化清單 1～10 項、跨窗格拖曳頁籤、ZIP 進度與取消、工具列整理。
+
+### 變更
+- 新增 `Helpers/TypeAheadSearch.cs`、`Helpers/PathInput.cs`、`Services/UndoHistory.cs`、`Services/CutItemsTracker.cs`、`ViewModels/FileTaskViewModel.cs`、`Views/FileDragDrop.cs`，`ExplorerPaneControl` 拆出 Navigation／AddressBar／DragDrop。
+- `Services/ShellFileOperationService.cs`：記錄可復原操作；ZIP 改為分段複製以回報進度並支援取消清理。
+- `ViewModels/FolderTreeViewModel.cs`：自動展開遇到超過 500 個子資料夾即停止。
+
+### 問題與解法
+- `%TEMP%`（約 1.5 萬個子資料夾）使自動展開的側邊樹讓介面凍結 → 加上展開上限。
+- 清單重設或移除列時焦點跳到另一窗格 → 先把焦點留在本窗格。
+- 清單列把 `Enter` 標為已處理 → 以 `handledEventsToo` 接收。
+- 資料夾列收不到拖放事件來源 → 改用指標座標找列。
+- 位址建議清單只看得到路徑前段 → 改顯示資料夾名稱。
+
+### 驗證
+- `dotnet test` 全數通過；實機測過打字定位、剪下變淡、返回定位、`Enter`、位址列、就地命名、`Ctrl+Z`、ZIP 取消、跨窗格拖頁籤、拖到資料夾列／麵包屑、頁籤停留切換、三窗格篩選收合。
+
+### 待辦／已知限制
+- 拖到左側資料夾樹：模擬拖曳只收到 `DragEnter`，沒有 `DragOver`，功能無作用。
+- 未實機驗證：滑鼠側鍵、磁碟插拔、拖到書籤、解壓縮進度、執行中關閉視窗。
+- 復原紀錄只存在本次執行期間；合併資料夾的移動不可復原。
+
+## 2026-12-25 - v1.7.0
+
+### 目標
+補上可能造成資料損失的漏洞，並改善檔案操作、排序、縮圖載入與問題追查能力。
+
+### 變更
+- `Services/ShellFileOperation.cs`（新增）、`Services/ShellFileOperationService.cs`：複製、移動、刪除、建立複本改用 `IFileOperation`，於專屬 STA 執行緒執行；回傳 `Models/FileOperationResult.cs`（要求數、完成數、永久刪除數、是否取消）。
+- `ViewModels/MainViewModel.cs`：新增 `ShowOperationResult`，依實際結果顯示訊息；新文案放入 `Resources.resw`。
+- `Helpers/DropOperationResolver.cs`（新增）、`Views/Controls/ExplorerPaneControl.xaml(.cs)`：拖放依磁碟與 `Ctrl`／`Shift` 決定複製或移動。
+- `Helpers/SingleInstanceGuard.cs`（新增）、`App.xaml.cs`、`Views/MainWindow.xaml.cs`：單一實例，重複啟動時帶回原視窗。
+- `Helpers/NaturalStringComparer.cs`（新增）：以 `StrCmpLogicalW` 排序檔案清單與左側目錄樹。
+- `ViewModels/VisibleIconLoader.cs`（新增）、`ViewModels/ExplorerTabViewModel.cs`：由 `ContainerContentChanging` 驅動，只載入可見項目圖示；導覽歷史改於載入成功後才更新。
+- `Services/FileLoggerProvider.cs`（新增）：背景執行緒寫入 `logs/app.log`，僅記錄 Warning 以上。
+- 單元測試由 92 項增加至 116 項。
+- `Directory.Build.props`：版本更新至 `1.7.0`。
+
+### 問題與解法
+- 刪除旗標同時使用 `FOF_NOCONFIRMATION` 與 `FOF_WANTNUKEWARNING` 時，網路路徑仍會無提示永久刪除 → 實測後移除 `FOF_NOCONFIRMATION`；本機檔案仍直接進回收筒，無回收筒的路徑會先詢問。
+- 刪除／移動資料夾時 Shell 逐一處理子項目，單看回報碼會少算 → 改以來源是否已消失判斷完成數；複製時排除「等待處理」與「略過」回報碼。
+- 於 `DragOver` 取得 deferral 後等待 `GetStorageItemsAsync` 會卡住整個拖放 → App 內拖曳直接使用起始時記下的路徑，外部拖入於背景讀取，讀到之前一律視為複製。
+- 拖放完成時若回報 `Move`，來源程式可能自行刪除原檔 → 由本程式負責移動並回報 `Copy`。
+
+### 待辦／已知限制
+- 從其他程式拖入、跨磁碟拖放與 `Ctrl`／`Shift` 拖放僅以單元測試驗證判斷邏輯，尚未實機操作。
+- ZIP 壓縮／解壓縮尚無進度與取消。
+- 以系統管理員身分執行的實例無法與一般權限的實例互相通知，兩者仍可同時存在。
+- 僅支援 Windows 11（x64／ARM64）。
+
+---
+
 ## 2026-12-24 - v1.6.4
 
 ### 目標

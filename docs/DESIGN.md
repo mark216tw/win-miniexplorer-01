@@ -91,7 +91,7 @@
 - 狀態：`CurrentPath`、`EditablePath`、`Title`、`IsLocked`、`FilterText`、
   `SortColumn`、`SortDirection`、`ViewMode`、`IsLoading`、`IsEmpty`、`HasError`、
   `CanGoBack`／`CanGoForward`／`CanGoUp`、選取統計。
-- 導覽歷史使用兩個 `Stack<string>`（back／forward），導覽時互推。
+- 導覽歷史使用兩個 `Stack<string>`（back／forward），於載入成功後才互推。
 - 每次載入建立新的 `CancellationTokenSource`，取消前一輪工作避免競態。
 - 排序三段切換：升冪 → 降冪 → 未排序。
   - 升冪：目錄優先，其次依欄位遞增。
@@ -111,10 +111,10 @@
 
 | 操作 | 實作重點 |
 | --- | --- |
-| 複製 | 目錄遞迴複製，先偵測避免複製到自身子目錄 |
-| 移動 | 同磁碟用 `Directory.Move`／`File.Move`；跨磁碟複製後刪除 |
+| 複製 | `IFileOperation`（系統進度、取消、衝突對話框），先偵測避免複製到自身子目錄 |
+| 移動 | `IFileOperation`；移到原資料夾時不動作 |
 | 改名 | 驗證檔名；僅大小寫變更時以暫存名中繼 |
-| 刪除 | 一般使用 `SHFileOperationW` 送至資源回收筒；永久刪除用 `Directory.Delete`／`File.Delete` |
+| 刪除 | `IFileOperation` 送至資源回收筒，無法回收時由系統先詢問；永久刪除由本程式先行確認 |
 | 貼上 | 由剪貼簿 `StorageItems` 與 `RequestedOperation` 判斷複製或移動 |
 | 建立複本 | 於同資料夾產生不重複名稱的複本 |
 | 壓縮 | 將選取項目壓縮為 ZIP（`CompressToZipAsync`） |
@@ -123,7 +123,8 @@
 | 內容 | `ShellExecuteExW` 以 `properties` 動詞開啟系統屬性視窗 |
 | 終端機 | 優先 `wt.exe -d <path>`，失敗改用 PowerShell |
 
-同名項目一律以 `PathHelper.EnsureUniquePath` 產生不重複名稱，避免覆蓋。
+複製／移動遇同名項目時由系統對話框詢問；於同一資料夾複製、新增與解壓縮時，以
+`PathHelper.EnsureUniquePath` 產生不重複名稱。
 
 ### 4.4 設定服務（ISettingsService）
 

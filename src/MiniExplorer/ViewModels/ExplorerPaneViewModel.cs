@@ -16,6 +16,7 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
     private readonly ILogger _logger;
     private readonly Action<Action> _uiDispatch;
     private readonly Stack<string> _recentlyClosedPaths = new();
+    private readonly CutItemsTracker? _cutItems;
     private bool _disposed;
 
     public ExplorerPaneViewModel(
@@ -24,8 +25,10 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
         IShellIconService? shellIconService,
         ILogger logger,
         Action<Action>? uiDispatch = null,
-        IDirectorySortService? directorySortService = null)
+        IDirectorySortService? directorySortService = null,
+        CutItemsTracker? cutItems = null)
     {
+        _cutItems = cutItems;
         PaneId = paneId;
         _fileSystemService = fileSystemService;
         _shellIconService = shellIconService;
@@ -98,7 +101,8 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
         {
             IsLocked = isLocked,
             ShowHiddenFiles = ShowHiddenFiles,
-            ViewMode = DefaultViewMode
+            ViewMode = DefaultViewMode,
+            CutItems = _cutItems
         };
 
         Tabs.Add(tab);
@@ -247,7 +251,8 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
                 Title = PathHelper.GetDisplayName(session.Path),
                 IsLocked = session.IsLocked,
                 ShowHiddenFiles = ShowHiddenFiles,
-                ViewMode = DefaultViewMode
+                ViewMode = DefaultViewMode,
+                CutItems = _cutItems
             };
 
             Tabs.Add(tab);
@@ -271,6 +276,33 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
         }
 
         await Task.WhenAll(navigationTasks);
+    }
+
+    /// <summary>Moves a tab from another pane into this one, keeping its history.</summary>
+    public async Task AdoptTabAsync(ExplorerPaneViewModel source, ExplorerTabViewModel tab, int index)
+    {
+        if (ReferenceEquals(source, this) || !source.Tabs.Contains(tab))
+        {
+            return;
+        }
+
+        // A pane never stays empty.
+        if (source.Tabs.Count == 1)
+        {
+            await source.OpenNewTabAsync(tab.CurrentPath, selectTab: false);
+        }
+
+        var sourceIndex = source.Tabs.IndexOf(tab);
+        var wasSelected = ReferenceEquals(source.SelectedTab, tab);
+        source.Tabs.RemoveAt(sourceIndex);
+        if (wasSelected)
+        {
+            source.SelectedTab = source.Tabs[Math.Clamp(sourceIndex, 0, source.Tabs.Count - 1)];
+        }
+
+        Tabs.Insert(Math.Clamp(index, 0, Tabs.Count), tab);
+        tab.ShowHiddenFiles = ShowHiddenFiles;
+        SelectedTab = tab;
     }
 
     public void SwapStateWith(ExplorerPaneViewModel other)

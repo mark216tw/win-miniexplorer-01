@@ -13,10 +13,18 @@ namespace Com.MiniExplorer;
 public partial class App : Application
 {
     private readonly IHost _host;
-    private Window? _window;
+    private readonly SingleInstanceGuard _instanceGuard = new("Com.MiniExplorer");
+    private MainWindow? _window;
 
     public App()
     {
+        if (!_instanceGuard.IsPrimary)
+        {
+            // Two instances would overwrite each other's settings; show the running one instead.
+            _instanceGuard.SignalPrimary();
+            Environment.Exit(0);
+        }
+
         InitializeComponent();
 
         _host = Host.CreateDefaultBuilder()
@@ -26,6 +34,10 @@ public partial class App : Application
 #if DEBUG
                 logging.AddDebug();
 #endif
+                // Registered through a factory so the host disposes it and flushes pending entries.
+                logging.Services.AddSingleton<ILoggerProvider>(_ => new FileLoggerProvider(
+                    Path.Combine(GetAppDataDirectory(), "logs", "app.log")));
+                logging.AddFilter<FileLoggerProvider>(null, LogLevel.Warning);
             })
             .ConfigureServices((_, services) =>
             {
@@ -37,6 +49,7 @@ public partial class App : Application
                 services.AddSingleton<IFilePreviewService, FilePreviewService>();
                 services.AddSingleton<IShellIconService, ShellIconService>();
                 services.AddSingleton<IDirectorySortService, DirectorySortService>();
+                services.AddSingleton<CutItemsTracker>();
                 services.AddSingleton<IThemeService, ThemeService>();
                 services.AddSingleton<IWindowStateService, WindowStateService>();
 
@@ -66,6 +79,9 @@ public partial class App : Application
         _window = _host.Services.GetRequiredService<MainWindow>();
         _window.Closed += OnMainWindowClosed;
         _window.Activate();
+
+        var window = _window;
+        _instanceGuard.OnActivationRequested(() => window.DispatcherQueue.TryEnqueue(window.BringToFront));
     }
 
     private void OnMainWindowClosed(object sender, WindowEventArgs args)
@@ -75,6 +91,9 @@ public partial class App : Application
             _window.Closed -= OnMainWindowClosed;
             _window = null;
         }
+
+        // Settings are saved by now; a new launch should start fresh instead of signalling a closing process.
+        _instanceGuard.Dispose();
 
         var logger = _host.Services.GetService<ILogger<App>>();
         try
@@ -100,15 +119,17 @@ public partial class App : Application
         WriteCrashLog("DomainUnhandledException", ex, ex?.Message ?? e.ExceptionObject?.ToString());
     }
 
+    private static string GetAppDataDirectory() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "MiniExplorer");
+
     private const long MaxCrashLogBytes = 1024 * 1024;
 
     private static void WriteCrashLog(string source, Exception? exception, string? message)
     {
         try
         {
-            var dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "MiniExplorer");
+            var dir = GetAppDataDirectory();
             Directory.CreateDirectory(dir);
             var logPath = Path.Combine(dir, "crash.log");
             RotateLogIfNeeded(logPath, MaxCrashLogBytes);

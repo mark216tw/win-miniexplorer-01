@@ -32,6 +32,10 @@ public sealed class AppSettings
 
     public bool ShowHiddenFiles { get; set; }
 
+    public bool AutoSyncTreeToFolder { get; set; }
+
+    public bool AutoRefreshDrives { get; set; } = true;
+
     public FileViewMode DefaultViewMode { get; set; } = FileViewMode.Details;
 
     public List<TabSessionState> LeftPaneTabs { get; set; } = [];

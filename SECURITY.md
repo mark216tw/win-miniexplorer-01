@@ -31,6 +31,7 @@ MiniExplorer 為純本機桌面應用程式：
 
 - 不安裝背景服務、不開啟網路連線、不收集遙測或個人資料。
 - 設定、書籤與工作階段僅儲存於 `%AppData%\MiniExplorer\settings.json`。
+- 警告與錯誤記錄僅儲存於 `%AppData%\MiniExplorer\logs\`，內容可能包含檔案路徑，不會傳送至外部。
 - 檔案操作（複製、移動、刪除、重新命名）皆透過 Windows 原生 API 於本機完成。
 
 ## 已知安全考量

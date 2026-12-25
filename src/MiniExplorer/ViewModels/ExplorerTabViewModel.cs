@@ -12,6 +12,7 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
 {
     private readonly IFileSystemService _fileSystemService;
     private readonly IShellIconService? _shellIconService;
+    private readonly VisibleIconLoader? _iconLoader;
     private readonly IDirectorySortService? _directorySortService;
     private readonly ILogger _logger;
     private readonly Action<Action> _uiDispatch;
@@ -20,12 +21,15 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
     private readonly Stack<string> _forwardHistory = new();
     private List<FileSystemItem> _allItems = [];
     private CancellationTokenSource? _loadCts;
-    private CancellationTokenSource? _iconCts;
     private IDisposable? _directoryWatcher;
     private string? _watchedPath;
     private bool _suppressFilterApply;
     private bool _isDirty;
     private bool _disposed;
+    private readonly Dictionary<string, DirectoryViewState> _viewStates = new(StringComparer.OrdinalIgnoreCase);
+    private Task _latestLoad = Task.CompletedTask;
+    private RevealRequest? _pendingReveal;
+    private CutItemsTracker? _cutItems;
 
     public ExplorerTabViewModel(
         IFileSystemService fileSystemService,
@@ -36,6 +40,7 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
     {
         _fileSystemService = fileSystemService;
         _shellIconService = shellIconService;
+        _iconLoader = shellIconService is null ? null : new VisibleIconLoader(shellIconService, logger);
         _directorySortService = directorySortService;
         _logger = logger;
         _uiDispatch = uiDispatch ?? (action => action());
@@ -113,9 +118,60 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial long SelectedBytes { get; set; }
 
+    /// <summary>Raised before rows leave the list during a refresh that keeps the rest.</summary>
+    public event EventHandler<IReadOnlyList<FileSystemItem>>? ItemsRemoving;
+
     public event EventHandler? ItemsResetting;
     public event EventHandler? ItemsResetCompleted;
     public event EventHandler? NavigationCompleted;
+    public event EventHandler? RevealRequested;
+
+    /// <summary>Set by the view showing this tab: reports the current scroll position and selection.</summary>
+    public Func<DirectoryViewState>? ViewStateProvider { get; set; }
+
+    public CutItemsTracker? CutItems
+    {
+        get => _cutItems;
+        set
+        {
+            if (_cutItems is not null)
+            {
+                _cutItems.Changed -= OnCutItemsChanged;
+            }
+
+            _cutItems = value;
+            if (_cutItems is not null)
+            {
+                _cutItems.Changed += OnCutItemsChanged;
+            }
+
+            ApplyCutState();
+        }
+    }
+
+    /// <summary>Selects and scrolls to the given items as soon as the view can.</summary>
+    public void RequestReveal(IReadOnlyList<string> paths, bool beginRename = false)
+    {
+        _pendingReveal = new RevealRequest(paths, BeginRename: beginRename);
+        RevealRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    public RevealRequest? TakeRevealRequest()
+    {
+        var request = _pendingReveal;
+        _pendingReveal = null;
+        return request;
+    }
+
+    private void OnCutItemsChanged(object? sender, EventArgs e) => ApplyCutState();
+
+    private void ApplyCutState()
+    {
+        foreach (var item in Items)
+        {
+            item.IsCut = _cutItems?.Contains(item.FullPath) == true;
+        }
+    }
 
     partial void OnSortDirectionChanged(FileSortDirection value)
     {
@@ -127,7 +183,7 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
         if (value && _isDirty && !_disposed && !string.IsNullOrWhiteSpace(CurrentPath))
         {
             _isDirty = false;
-            _ = LoadDirectoryInternalAsync(CurrentPath, isSilentRefresh: true);
+            _ = StartLoad(CurrentPath, isSilentRefresh: true);
         }
     }
 
@@ -151,7 +207,13 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
 
     partial void OnViewModeChanged(FileViewMode value)
     {
-        StartLazyIconLoading(forceReload: true);
+        // Each view uses its own icon size: keep what is cached and let visible items request the rest.
+        _iconLoader?.Reset();
+        var large = value == FileViewMode.Thumbnails;
+        foreach (var item in _allItems.Union(Items))
+        {
+            item.Icon = _shellIconService?.TryGetCachedIcon(item, large);
+        }
     }
 
     [RelayCommand]
@@ -162,15 +224,15 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var normalized = path.Trim();
-        if (!string.IsNullOrEmpty(CurrentPath) &&
-            !string.Equals(CurrentPath, normalized, StringComparison.OrdinalIgnoreCase))
+        await StartLoad(path.Trim(), commitHistory: previousPath =>
         {
-            _backHistory.Push(CurrentPath);
-            _forwardHistory.Clear();
-        }
-
-        await LoadDirectoryInternalAsync(normalized);
+            if (!string.IsNullOrEmpty(previousPath) &&
+                !string.Equals(previousPath, CurrentPath, StringComparison.OrdinalIgnoreCase))
+            {
+                _backHistory.Push(previousPath);
+                _forwardHistory.Clear();
+            }
+        });
     }
 
     [RelayCommand]
@@ -181,13 +243,10 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (!string.IsNullOrEmpty(CurrentPath))
-        {
-            _forwardHistory.Push(CurrentPath);
-        }
-
-        var previous = _backHistory.Pop();
-        await LoadDirectoryInternalAsync(previous);
+        await StartLoad(
+            _backHistory.Peek(),
+            commitHistory: previousPath => StepHistory(_backHistory, _forwardHistory, previousPath),
+            restoreView: true);
     }
 
     [RelayCommand]
@@ -198,13 +257,10 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (!string.IsNullOrEmpty(CurrentPath))
-        {
-            _backHistory.Push(CurrentPath);
-        }
-
-        var next = _forwardHistory.Pop();
-        await LoadDirectoryInternalAsync(next);
+        await StartLoad(
+            _forwardHistory.Peek(),
+            commitHistory: previousPath => StepHistory(_forwardHistory, _backHistory, previousPath),
+            restoreView: true);
     }
 
     [RelayCommand]
@@ -220,9 +276,19 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public async Task RefreshAsync()
     {
-        if (!string.IsNullOrWhiteSpace(CurrentPath))
+        if (string.IsNullOrWhiteSpace(CurrentPath))
         {
-            await LoadDirectoryInternalAsync(CurrentPath, isSilentRefresh: false);
+            return;
+        }
+
+        var load = StartLoad(CurrentPath);
+        await load;
+
+        // A watcher refresh may replace this load midway; callers expect the list to be current on return.
+        while (!ReferenceEquals(load, _latestLoad))
+        {
+            load = _latestLoad;
+            await load;
         }
     }
 
@@ -289,7 +355,34 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
             : $"{totalText} | 已選取 {SelectedCount} 個項目";
     }
 
-    private async Task LoadDirectoryInternalAsync(string path, bool isSilentRefresh = false)
+    private static void StepHistory(Stack<string> from, Stack<string> to, string previousPath)
+    {
+        from.Pop();
+        if (!string.IsNullOrEmpty(previousPath))
+        {
+            to.Push(previousPath);
+        }
+    }
+
+    private Task StartLoad(
+        string path,
+        bool isSilentRefresh = false,
+        Action<string>? commitHistory = null,
+        bool restoreView = false)
+    {
+        var load = LoadDirectoryInternalAsync(path, isSilentRefresh, commitHistory, restoreView);
+        _latestLoad = load;
+        return load;
+    }
+
+    /// <param name="path">Directory to load.</param>
+    /// <param name="isSilentRefresh">True to skip the loading indicator.</param>
+    /// <param name="commitHistory">Receives the previous path, only once the directory has loaded successfully.</param>
+    private async Task LoadDirectoryInternalAsync(
+        string path,
+        bool isSilentRefresh = false,
+        Action<string>? commitHistory = null,
+        bool restoreView = false)
     {
         var previousCts = _loadCts;
         var cts = new CancellationTokenSource();
@@ -347,8 +440,15 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            var previousPath = CurrentPath;
             if (!isSameDirectory)
             {
+                if (!string.IsNullOrEmpty(previousPath) && ViewStateProvider?.Invoke() is { } viewState)
+                {
+                    _viewStates[previousPath] = viewState;
+                }
+
+                _pendingReveal = null;
                 CurrentPath = path;
                 EditablePath = path;
                 Title = PathHelper.GetDisplayName(path);
@@ -376,8 +476,10 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
                 }
 
                 UpdateBreadcrumbs(path);
-                UpdateNavigationFlags();
             }
+
+            commitHistory?.Invoke(previousPath);
+            UpdateNavigationFlags();
 
             _allItems = [.. loaded];
 
@@ -391,11 +493,17 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
 
             var itemsChanged = ApplyResult(finalResult, preserveExistingItems: isSameDirectory);
             AttachWatcher(path);
+            var reveal = isSameDirectory ? null : BuildReveal(path, previousPath, restoreView);
 
             if (!isSameDirectory || itemsChanged)
             {
-                StartLazyIconLoading(forceReload: false);
                 NavigationCompleted?.Invoke(this, EventArgs.Empty);
+            }
+
+            if (reveal is not null)
+            {
+                _pendingReveal = reveal;
+                RevealRequested?.Invoke(this, EventArgs.Empty);
             }
         }
         catch (OperationCanceledException)
@@ -406,10 +514,14 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
             _logger.LogWarning(ex, "載入目錄失敗：{Path}", path);
             HasError = true;
             ErrorMessage = ex.Message;
-            _allItems = [];
-            Items.Clear();
-            IsEmpty = false;
-            UpdateNavigationFlags();
+
+            // A failed navigation leaves the current folder usable; only a folder that itself became unreadable is cleared.
+            if (isSameDirectory || string.IsNullOrEmpty(CurrentPath))
+            {
+                _allItems = [];
+                Items.Clear();
+                IsEmpty = false;
+            }
         }
         finally
         {
@@ -425,6 +537,44 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
 
             cts.Dispose();
         }
+    }
+
+    // Going back restores the folder as it was left; going up also selects the folder just left.
+    private RevealRequest? BuildReveal(string path, string previousPath, bool restoreView)
+    {
+        var child = ChildOnTheWayTo(path, previousPath);
+        DirectoryViewState? state = null;
+        if (restoreView || child is not null)
+        {
+            _viewStates.TryGetValue(path, out state);
+        }
+
+        IReadOnlyList<string> paths = child is not null ? [child] : state?.SelectedPaths ?? [];
+        return paths.Count == 0 && state is null ? null : new RevealRequest(paths, state?.VerticalOffset);
+    }
+
+    private static string? ChildOnTheWayTo(string ancestor, string descendant)
+    {
+        for (var current = descendant; !string.IsNullOrEmpty(current);)
+        {
+            var parent = PathHelper.GetParentPath(current);
+            if (parent is null)
+            {
+                return null;
+            }
+
+            if (string.Equals(
+                Path.TrimEndingDirectorySeparator(parent),
+                Path.TrimEndingDirectorySeparator(ancestor),
+                StringComparison.OrdinalIgnoreCase))
+            {
+                return current;
+            }
+
+            current = parent;
+        }
+
+        return null;
     }
 
     private bool ApplyFilterAndSort(bool preserveExistingItems = false)
@@ -444,6 +594,7 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
         else
         {
             DiagnosticTrace.Record($"ItemsResetting oldCount={Items.Count} newCount={result.Count}");
+            _iconLoader?.Reset();
             ItemsResetting?.Invoke(this, EventArgs.Empty);
             Items.ReplaceAll(result);
             changed = true;
@@ -451,6 +602,7 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
             ItemsResetCompleted?.Invoke(this, EventArgs.Empty);
         }
 
+        ApplyCutState();
         IsEmpty = !HasError && Items.Count == 0;
         return changed;
     }
@@ -479,10 +631,10 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
             var ordered = query.OrderByDescending(i => i.IsDirectory);
             ordered = sortColumn switch
             {
-                FileSortColumn.DateModified => ordered.ThenBy(i => i.DateModified).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase),
-                FileSortColumn.Type => ordered.ThenBy(i => i.TypeDisplayName, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase),
-                FileSortColumn.Size => ordered.ThenBy(i => i.SizeBytes).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase),
-                _ => ordered.ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
+                FileSortColumn.DateModified => ordered.ThenBy(i => i.DateModified).ThenBy(i => i.Name, NaturalStringComparer.Instance),
+                FileSortColumn.Type => ordered.ThenBy(i => i.TypeDisplayName, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Name, NaturalStringComparer.Instance),
+                FileSortColumn.Size => ordered.ThenBy(i => i.SizeBytes).ThenBy(i => i.Name, NaturalStringComparer.Instance),
+                _ => ordered.ThenBy(i => i.Name, NaturalStringComparer.Instance)
             };
             return ordered.ToList();
         }
@@ -491,10 +643,10 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
         var descOrdered = query.OrderBy(i => i.IsDirectory);
         descOrdered = sortColumn switch
         {
-            FileSortColumn.DateModified => descOrdered.ThenByDescending(i => i.DateModified).ThenByDescending(i => i.Name, StringComparer.OrdinalIgnoreCase),
-            FileSortColumn.Type => descOrdered.ThenByDescending(i => i.TypeDisplayName, StringComparer.OrdinalIgnoreCase).ThenByDescending(i => i.Name, StringComparer.OrdinalIgnoreCase),
-            FileSortColumn.Size => descOrdered.ThenByDescending(i => i.SizeBytes).ThenByDescending(i => i.Name, StringComparer.OrdinalIgnoreCase),
-            _ => descOrdered.ThenByDescending(i => i.Name, StringComparer.OrdinalIgnoreCase)
+            FileSortColumn.DateModified => descOrdered.ThenByDescending(i => i.DateModified).ThenByDescending(i => i.Name, NaturalStringComparer.Instance),
+            FileSortColumn.Type => descOrdered.ThenByDescending(i => i.TypeDisplayName, StringComparer.OrdinalIgnoreCase).ThenByDescending(i => i.Name, NaturalStringComparer.Instance),
+            FileSortColumn.Size => descOrdered.ThenByDescending(i => i.SizeBytes).ThenByDescending(i => i.Name, NaturalStringComparer.Instance),
+            _ => descOrdered.ThenByDescending(i => i.Name, NaturalStringComparer.Instance)
         };
         return descOrdered.ToList();
     }
@@ -531,6 +683,12 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
         foreach (var item in result)
         {
             incomingKeys.Add(CreateItemKey(item));
+        }
+
+        var leaving = Items.Where(item => !incomingKeys.Contains(CreateItemKey(item))).ToList();
+        if (leaving.Count > 0)
+        {
+            ItemsRemoving?.Invoke(this, leaving);
         }
 
         for (var i = Items.Count - 1; i >= 0; i--)
@@ -667,136 +825,24 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
                     return;
                 }
 
-                _ = LoadDirectoryInternalAsync(CurrentPath, isSilentRefresh: true);
+                _ = StartLoad(CurrentPath, isSilentRefresh: true);
             });
         });
     }
 
-    private void StartLazyIconLoading(bool forceReload = false)
+    /// <summary>Called when an item gets a container on screen.</summary>
+    public void OnItemRealized(FileSystemItem item)
     {
-        if (_shellIconService is null)
+        if (!_disposed)
         {
-            return;
+            _iconLoader?.Request(item, ViewMode == FileViewMode.Thumbnails);
         }
-
-        var snapshot = forceReload
-            ? Items.ToList()
-            : Items.Where(i => i.Icon is null).ToList();
-
-        if (snapshot.Count == 0)
-        {
-            return;
-        }
-
-        var previousIconCts = _iconCts;
-        var cts = new CancellationTokenSource();
-        _iconCts = cts;
-        previousIconCts?.Cancel();
-        var large = ViewMode == FileViewMode.Thumbnails;
-
-        _ = LoadIconsSequentialAsync(snapshot, large, cts);
     }
 
-    private async Task LoadIconsSequentialAsync(
-        List<FileSystemItem> items,
-        bool large,
-        CancellationTokenSource cts)
+    /// <summary>Called when an item's container is recycled.</summary>
+    public void OnItemRecycled(FileSystemItem item)
     {
-        var token = cts.Token;
-        try
-        {
-            if (_shellIconService is null)
-            {
-                return;
-            }
-
-            // Let the UI render the new directory listing immediately before fetching uncached icons.
-            await Task.Yield();
-
-            var syncBatchCount = 0;
-            var uncachedItems = new List<FileSystemItem>();
-            foreach (var item in items)
-            {
-                if (token.IsCancellationRequested || _disposed)
-                {
-                    return;
-                }
-
-                var cached = _shellIconService.TryGetCachedIcon(item, large);
-                if (cached is not null)
-                {
-                    if (!ReferenceEquals(item.Icon, cached))
-                    {
-                        item.Icon = cached;
-                    }
-
-                    if (++syncBatchCount >= 48)
-                    {
-                        syncBatchCount = 0;
-                        await Task.Yield();
-                    }
-
-                    continue;
-                }
-
-                uncachedItems.Add(item);
-            }
-
-            if (uncachedItems.Count == 0 || token.IsCancellationRequested || _disposed)
-            {
-                return;
-            }
-
-            const int MaxConcurrentIconLoads = 4;
-            using var semaphore = new SemaphoreSlim(MaxConcurrentIconLoads, MaxConcurrentIconLoads);
-            var tasks = uncachedItems.Select(async item =>
-            {
-                try
-                {
-                    await semaphore.WaitAsync(token);
-                }
-                catch (OperationCanceledException)
-                {
-                    return;
-                }
-
-                try
-                {
-                    if (token.IsCancellationRequested || _disposed)
-                    {
-                        return;
-                    }
-
-                    var icon = await _shellIconService.GetIconAsync(item, large, token);
-                    if (icon is not null && !token.IsCancellationRequested && !_disposed)
-                    {
-                        item.Icon = icon;
-                    }
-                }
-                catch (OperationCanceledException)
-                {
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogDebug(ex, "延遲載入圖示略過：{Path}", item.FullPath);
-                }
-                finally
-                {
-                    semaphore.Release();
-                }
-            });
-
-            await Task.WhenAll(tasks);
-        }
-        finally
-        {
-            if (ReferenceEquals(_iconCts, cts))
-            {
-                _iconCts = null;
-            }
-
-            cts.Dispose();
-        }
+        _iconLoader?.Cancel(item);
     }
 
     public void Dispose()
@@ -807,10 +853,11 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+        CutItems = null;
+        ViewStateProvider = null;
         _loadCts?.Cancel();
         _loadCts = null;
-        _iconCts?.Cancel();
-        _iconCts = null;
+        _iconLoader?.Reset();
         _directoryWatcher?.Dispose();
         _directoryWatcher = null;
     }

@@ -347,6 +347,13 @@ public sealed partial class ExplorerPaneControl
             };
             flyout.Items.Add(refreshItem);
 
+            if (UndoDescriptionProvider?.Invoke() is { } undoDescription)
+            {
+                var undoItem = new MenuFlyoutItem { Text = $"復原{undoDescription} (Ctrl+Z)", Icon = new FontIcon { Glyph = "\uE7A7" } };
+                undoItem.Click += (_, _) => UndoRequested?.Invoke(this, EventArgs.Empty);
+                flyout.Items.Add(undoItem);
+            }
+
             flyout.Items.Add(new MenuFlyoutSeparator());
 
             var pasteItem = new MenuFlyoutItem

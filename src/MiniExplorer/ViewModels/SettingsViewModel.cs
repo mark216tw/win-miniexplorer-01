@@ -43,6 +43,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial bool ShowHiddenFiles { get; set; }
 
     [ObservableProperty]
+    public partial bool AutoSyncTreeToFolder { get; set; }
+
+    [ObservableProperty]
+    public partial bool AutoRefreshDrives { get; set; } = true;
+
+    [ObservableProperty]
     public partial FileViewMode DefaultViewMode { get; set; } = FileViewMode.Details;
 
     public string AppVersion { get; }
@@ -101,6 +107,22 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    partial void OnAutoSyncTreeToFolderChanged(bool value)
+    {
+        if (!_isLoadingSettings)
+        {
+            SettingsChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    partial void OnAutoRefreshDrivesChanged(bool value)
+    {
+        if (!_isLoadingSettings)
+        {
+            SettingsChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     partial void OnDefaultViewModeChanged(FileViewMode value)
     {
         if (!_isLoadingSettings)
@@ -138,6 +160,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             DisplayFontSize = DisplayTypographyViewModel.Normalize(settings.DisplayFontSize);
             _typography.ApplyFontSize(DisplayFontSize);
             ShowHiddenFiles = settings.ShowHiddenFiles;
+            AutoSyncTreeToFolder = settings.AutoSyncTreeToFolder;
+            AutoRefreshDrives = settings.AutoRefreshDrives;
             DefaultViewMode = settings.DefaultViewMode;
             _folderSystemMenuItems = ShellContextMenuMatcher.NormalizeRules(settings.SystemContextMenu?.FolderMenuItems);
             _fileSystemMenuItems = ShellContextMenuMatcher.NormalizeRules(settings.SystemContextMenu?.FileMenuItems);

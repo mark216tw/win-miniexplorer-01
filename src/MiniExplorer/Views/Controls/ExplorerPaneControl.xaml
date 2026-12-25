@@ -33,7 +33,12 @@
                     Grid.Column="0"
                     TabWidthMode="SizeToContent"
                     CanReorderTabs="True"
-                    CanDragTabs="False"
+                    CanDragTabs="True"
+                    AllowDrop="True"
+                    TabDragStarting="OnTabDragStarting"
+                    TabDragCompleted="OnTabDragCompleted"
+                    TabStripDragOver="OnTabStripDragOver"
+                    TabStripDrop="OnTabStripDrop"
                     IsAddTabButtonVisible="True"
                     AddTabButtonClick="OnAddTabButtonClick"
                     TabCloseRequested="OnTabCloseRequested"
@@ -46,6 +51,11 @@
                             IsClosable="{x:Bind IsLocked, Mode=OneWay, Converter={StaticResource InverseBoolConverter}}"
                             ToolTipService.ToolTip="{x:Bind CurrentPath, Mode=OneWay}"
                             Tag="{x:Bind}"
+                            AllowDrop="True"
+                            DragEnter="OnTabItemDragEnter"
+                            DragLeave="OnTabItemDragLeave"
+                            DragOver="OnTabItemDragOver"
+                            Drop="OnTabItemDrop"
                             DoubleTapped="OnTabItemDoubleTapped">
                             <TabViewItem.Header>
                                 <Grid
@@ -65,6 +75,10 @@
                                             FontSize="11"
                                             Foreground="{ThemeResource AppAccentBrush}"
                                             Visibility="{x:Bind IsLocked, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        <FontIcon
+                                            Glyph="&#xE8B7;"
+                                            FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
+                                            Foreground="{ThemeResource AppAccentBrush}" />
                                         <TextBlock
                                             Text="{x:Bind Title, Mode=OneWay}"
                                             FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
@@ -116,6 +130,8 @@
 
             <!-- Compact Navigation, Address & Filter Bar -->
             <Grid
+                x:Name="NavigationBar"
+                SizeChanged="OnNavigationBarSizeChanged"
                 Grid.Row="1"
                 Padding="4,4"
                 ColumnSpacing="4"
@@ -125,7 +141,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="180" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="2">
@@ -180,7 +196,15 @@
                             ItemClicked="OnBreadcrumbItemClicked">
                             <BreadcrumbBar.ItemTemplate>
                                 <DataTemplate x:DataType="models:BreadcrumbSegment">
-                                    <controls:HandCursorGrid Padding="2,1" CornerRadius="3">
+                                    <controls:HandCursorGrid
+                                        Padding="2,1"
+                                        CornerRadius="3"
+                                        Background="Transparent"
+                                        Tag="{x:Bind}"
+                                        AllowDrop="True"
+                                        DragEnter="OnAreaDragEnter"
+                                        DragOver="OnBreadcrumbDragOver"
+                                        Drop="OnBreadcrumbDrop">
                                         <TextBlock
                                             Text="{x:Bind Name}"
                                             FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
@@ -191,20 +215,46 @@
                         </BreadcrumbBar>
                     </Border>
 
-                    <TextBox
+                    <AutoSuggestBox
                         x:Name="PathEditBox"
                         Visibility="Collapsed"
-                        Height="{Binding InputHeight, Source={StaticResource SharedTypography}}"
                         MinHeight="{Binding InputHeight, Source={StaticResource SharedTypography}}"
-                        Padding="6,3"
                         FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
+                        VerticalAlignment="Center"
+                        UpdateTextOnSelect="True"
                         AutomationProperties.Name="路徑列"
-                        KeyDown="OnPathEditBoxKeyDown"
-                        LostFocus="OnPathEditBoxLostFocus" />
+                        TextChanged="OnPathTextChanged"
+                        QuerySubmitted="OnPathQuerySubmitted"
+                        PreviewKeyDown="OnPathEditBoxKeyDown"
+                        LostFocus="OnPathEditBoxLostFocus"
+                        TextMemberPath="FullPath">
+                        <AutoSuggestBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:PathSuggestion">
+                                <TextBlock
+                                    Text="{x:Bind Name}"
+                                    ToolTipService.ToolTip="{x:Bind FullPath}"
+                                    TextTrimming="CharacterEllipsis" />
+                            </DataTemplate>
+                        </AutoSuggestBox.ItemTemplate>
+                        <AutoSuggestBox.Resources>
+                            <x:Double x:Key="TextControlThemeMinHeight">22</x:Double>
+                        </AutoSuggestBox.Resources>
+                    </AutoSuggestBox>
                 </Grid>
 
                 <!-- Instant Filter Box -->
-                <Grid Grid.Column="2">
+                <Button
+                    x:Name="CompactFilterButton"
+                    Grid.Column="2"
+                    Visibility="Collapsed"
+                    AutomationProperties.Name="篩選檔名"
+                    ToolTipService.ToolTip="篩選檔名 (Ctrl+F)"
+                    Style="{StaticResource CompactIconButtonStyle}"
+                    Click="OnCompactFilterClick">
+                    <FontIcon Glyph="&#xE71C;" FontSize="13" />
+                </Button>
+
+                <Grid x:Name="FilterHost" Grid.Column="2" Width="180">
                     <TextBox
                         x:Name="FilterBox"
                         x:Uid="FilterBox"
@@ -215,6 +265,8 @@
                         PlaceholderText="篩選檔名 (Ctrl+F)"
                         AutomationProperties.Name="篩選檔名"
                         Text="{x:Bind Pane.SelectedTab.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        GotFocus="OnFilterBoxGotFocus"
+                        LostFocus="OnFilterBoxLostFocus"
                         KeyDown="OnFilterBoxKeyDown" />
                     <Button
                         x:Name="ClearFilterButton"
@@ -368,6 +420,8 @@
                 x:Name="FileListArea"
                 Grid.Row="3"
                 AllowDrop="True"
+                CharacterReceived="OnFileListCharacterReceived"
+                DragEnter="OnAreaDragEnter"
                 DragOver="OnAreaDragOver"
                 Drop="OnAreaDrop">
 
@@ -383,6 +437,7 @@
                     DoubleTapped="OnFileDoubleTapped"
                     RightTapped="OnFileListRightTapped"
                     DragItemsStarting="OnFileDragItemsStarting"
+                    DragItemsCompleted="OnFileDragItemsCompleted"
                     ContainerContentChanging="OnDetailsListViewContainerContentChanging">
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="models:FileSystemItem">
@@ -467,7 +522,9 @@
                     Tapped="OnFileListTapped"
                     DoubleTapped="OnFileDoubleTapped"
                     RightTapped="OnFileListRightTapped"
-                    DragItemsStarting="OnFileDragItemsStarting">
+                    DragItemsStarting="OnFileDragItemsStarting"
+                    DragItemsCompleted="OnFileDragItemsCompleted"
+                    ContainerContentChanging="OnThumbnailsContainerContentChanging">
                     <GridView.ItemTemplate>
                         <DataTemplate x:DataType="models:FileSystemItem">
                             <StackPanel
@@ -564,10 +621,10 @@
                     VerticalAlignment="Top"
                     Margin="8"
                     Severity="Error"
-                    IsClosable="False"
+                    IsClosable="True"
                     Title="無法開啟目錄"
                     Message="{x:Bind Pane.SelectedTab.ErrorMessage, Mode=OneWay}"
-                    IsOpen="{x:Bind Pane.SelectedTab.HasError, Mode=OneWay}" />
+                    IsOpen="{x:Bind Pane.SelectedTab.HasError, Mode=TwoWay}" />
             </Grid>
         </Grid>
     </Border>

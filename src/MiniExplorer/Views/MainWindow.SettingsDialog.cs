@@ -187,6 +187,48 @@ public sealed partial class MainWindow
         hiddenRow.Children.Add(hiddenLabel);
         hiddenRow.Children.Add(hiddenToggle);
 
+        static Grid CreateToggleRow(string labelText, bool isOn, Action<bool> onChanged)
+        {
+            var label = new TextBlock
+            {
+                Text = labelText,
+                FontSize = 13,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var toggle = new ToggleSwitch
+            {
+                IsOn = isOn,
+                OnContent = string.Empty,
+                OffContent = string.Empty,
+                MinWidth = 0,
+                Padding = new Thickness(0),
+                Margin = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, labelText);
+            toggle.Toggled += (_, _) => onChanged(toggle.IsOn);
+
+            var row = new Grid { ColumnSpacing = 8, MinHeight = 28 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(label, 0);
+            Grid.SetColumn(toggle, 1);
+            row.Children.Add(label);
+            row.Children.Add(toggle);
+            return row;
+        }
+
+        var autoSyncTreeRow = CreateToggleRow(
+            _localizationService.GetString("Settings_AutoSyncTreeToFolder.Text", "左側樹跟隨目前資料夾"),
+            ViewModel.Settings.AutoSyncTreeToFolder,
+            isOn => ViewModel.Settings.AutoSyncTreeToFolder = isOn);
+
+        var autoRefreshDrivesRow = CreateToggleRow(
+            _localizationService.GetString("Settings_AutoRefreshDrives.Text", "磁碟清單自動更新"),
+            ViewModel.Settings.AutoRefreshDrives,
+            isOn => ViewModel.Settings.AutoRefreshDrives = isOn);
+
         var columnsChanged = false;
         var columnsCheckPanel = new StackPanel
         {
@@ -398,6 +440,8 @@ public sealed partial class MainWindow
         panel.Children.Add(fontSizeSection);
         panel.Children.Add(CreateSettingsDivider());
         panel.Children.Add(hiddenRow);
+        panel.Children.Add(autoSyncTreeRow);
+        panel.Children.Add(autoRefreshDrivesRow);
         panel.Children.Add(columnsSection);
         panel.Children.Add(CreateSettingsDivider());
         panel.Children.Add(systemMenuSection);

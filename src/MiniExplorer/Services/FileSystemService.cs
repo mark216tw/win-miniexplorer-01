@@ -110,7 +110,7 @@ public sealed class FileSystemService : IFileSystemService
             try
             {
                 var dirInfo = new DirectoryInfo(directoryPath);
-                foreach (var subDir in dirInfo.EnumerateDirectories("*", options).OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase))
+                foreach (var subDir in dirInfo.EnumerateDirectories("*", options).OrderBy(d => d.Name, NaturalStringComparer.Instance))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     result.Add(new FolderTreeNode

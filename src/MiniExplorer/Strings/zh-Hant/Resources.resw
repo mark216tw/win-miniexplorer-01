@@ -16,12 +16,13 @@
   <data name="Toolbar_NewTab.ToolTipService.ToolTip" xml:space="preserve"><value>新增頁籤 (Ctrl+T)</value></data>
   <data name="Toolbar_ReopenTab.ToolTipService.ToolTip" xml:space="preserve"><value>重新開啟剛關閉的頁籤 (Ctrl+Shift+T)</value></data>
   <data name="Toolbar_PinBookmark.ToolTipService.ToolTip" xml:space="preserve"><value>將目前資料夾加入書籤列</value></data>
-  <data name="Toolbar_ImportBookmarks.ToolTipService.ToolTip" xml:space="preserve"><value>匯入書籤 (JSON)</value></data>
-  <data name="Toolbar_ExportBookmarks.ToolTipService.ToolTip" xml:space="preserve"><value>匯出書籤 (JSON)</value></data>
+  <data name="Toolbar_ImportBookmarks.Text" xml:space="preserve"><value>匯入書籤 (JSON)...</value></data>
+  <data name="Toolbar_ExportBookmarks.Text" xml:space="preserve"><value>匯出書籤 (JSON)...</value></data>
+  <data name="Toolbar_BookmarkFile.ToolTipService.ToolTip" xml:space="preserve"><value>更多選項</value></data>
   <data name="Toolbar_PreviewPane.ToolTipService.ToolTip" xml:space="preserve"><value>切換右側預覽窗格 (Alt+P)</value></data>
   <data name="Toolbar_ViewMode.ToolTipService.ToolTip" xml:space="preserve"><value>切換詳細資料／縮圖檢視</value></data>
   <data name="Toolbar_HiddenFiles.ToolTipService.ToolTip" xml:space="preserve"><value>顯示隱藏檔</value></data>
-  <data name="Toolbar_Settings.ToolTipService.ToolTip" xml:space="preserve"><value>偏好設定</value></data>
+  <data name="Toolbar_SettingsMenu.Text" xml:space="preserve"><value>偏好設定</value></data>
   <data name="Nav_Back.ToolTipService.ToolTip" xml:space="preserve"><value>上一頁 (Alt+Left)</value></data>
   <data name="Nav_Forward.ToolTipService.ToolTip" xml:space="preserve"><value>下一頁 (Alt+Right)</value></data>
   <data name="Nav_Up.ToolTipService.ToolTip" xml:space="preserve"><value>上一層 (Alt+Up)</value></data>
@@ -43,6 +44,8 @@
   <data name="Settings_DisplayFontSize.Text" xml:space="preserve"><value>顯示字型大小</value></data>
   <data name="Settings_SystemContextMenu.Text" xml:space="preserve"><value>右鍵選單第一層系統選項</value></data>
   <data name="Settings_Columns.Text" xml:space="preserve"><value>清單顯示欄位</value></data>
+  <data name="Settings_AutoSyncTreeToFolder.Text" xml:space="preserve"><value>左側樹跟隨目前資料夾</value></data>
+  <data name="Settings_AutoRefreshDrives.Text" xml:space="preserve"><value>磁碟清單自動更新</value></data>
   <data name="Settings_General.Text" xml:space="preserve"><value>一般偏好</value></data>
   <data name="Settings_About.Text" xml:space="preserve"><value>關於 mini檔案總管</value></data>
   <data name="Theme_ClassicBlue" xml:space="preserve"><value>經典藍</value></data>
@@ -77,4 +80,17 @@
   <data name="ImportBookmarks_Replace" xml:space="preserve"><value>取代全部書籤</value></data>
   <data name="SystemMenuSettings_Title" xml:space="preserve"><value>右鍵選單第一層系統選項設定</value></data>
   <data name="Pane_Close.ToolTipService.ToolTip" xml:space="preserve"><value>關閉此窗格</value></data>
+  <data name="FileOperation_Cancelled" xml:space="preserve"><value>操作已取消，已完成 {0}／{1} 個項目。</value></data>
+  <data name="FileOperation_Partial" xml:space="preserve"><value>已完成 {0}／{1} 個項目，其餘已略過。</value></data>
+  <data name="FileOperation_NotRecycled" xml:space="preserve"><value>已刪除 {0} 個項目，其中 {1} 個無法放入資源回收筒，已永久刪除。</value></data>
+  <data name="FileTask_Cancel.Content" xml:space="preserve"><value>取消</value></data>
+  <data name="Task_Compressing" xml:space="preserve"><value>正在壓縮「{0}」</value></data>
+  <data name="Task_Extracting" xml:space="preserve"><value>正在解壓縮「{0}」</value></data>
+  <data name="Task_Cancelled" xml:space="preserve"><value>已取消，未完成的檔案已清除。</value></data>
+  <data name="Task_CloseTitle" xml:space="preserve"><value>壓縮／解壓縮尚未完成</value></data>
+  <data name="Task_CloseContent" xml:space="preserve"><value>要取消進行中的工作並關閉程式嗎？</value></data>
+  <data name="Task_ClosePrimary" xml:space="preserve"><value>取消工作並關閉</value></data>
+  <data name="Undo_Nothing" xml:space="preserve"><value>沒有可復原的操作。</value></data>
+  <data name="Undo_Done" xml:space="preserve"><value>已復原：{0}。</value></data>
+  <data name="Undo_Partial" xml:space="preserve"><value>復原{0}時，有 {1} 個項目無法還原（已不存在或原名稱已被使用）。</value></data>
 </root>

@@ -244,6 +244,60 @@ public sealed class ExplorerTabViewModelTests : IDisposable
         Assert.Equal("zeta.log", tab.Items[0].Name);
     }
 
+    [Fact]
+    public async Task FailedNavigation_KeepsFolderItemsAndHistory()
+    {
+        using var tab = new ExplorerTabViewModel(_fs, null, NullLogger.Instance);
+        await tab.NavigateAsync(_root);
+        await tab.NavigateAsync(_subDir);
+        await tab.GoBackAsync();
+
+        await tab.NavigateAsync(Path.Combine(_root, "missing"));
+
+        Assert.True(tab.HasError);
+        Assert.Equal(_root, tab.CurrentPath);
+        Assert.Equal(3, tab.Items.Count);
+        Assert.False(tab.CanGoBack);
+        Assert.True(tab.CanGoForward);
+
+        await tab.GoForwardAsync();
+        Assert.False(tab.HasError);
+        Assert.Equal(_subDir, tab.CurrentPath);
+    }
+
+    [Fact]
+    public async Task FailedGoBack_KeepsBackHistory()
+    {
+        using var tab = new ExplorerTabViewModel(_fs, null, NullLogger.Instance);
+        await tab.NavigateAsync(_subDir);
+        await tab.NavigateAsync(_root);
+        Directory.Delete(_subDir);
+
+        await tab.GoBackAsync();
+
+        Assert.True(tab.HasError);
+        Assert.Equal(_root, tab.CurrentPath);
+        Assert.True(tab.CanGoBack);
+        Assert.False(tab.CanGoForward);
+    }
+
+    [Fact]
+    public async Task SortByName_ComparesNumbersByValue()
+    {
+        foreach (var name in new[] { "file10.txt", "file2.txt", "file1.txt" })
+        {
+            File.WriteAllText(Path.Combine(_subDir, name), "x");
+        }
+
+        using var tab = new ExplorerTabViewModel(_fs, null, NullLogger.Instance);
+        await tab.NavigateAsync(_subDir);
+
+        Assert.Equal(["file1.txt", "file2.txt", "file10.txt"], tab.Items.Select(i => i.Name));
+
+        tab.SortBy(FileSortColumn.Name);
+        Assert.Equal(["file10.txt", "file2.txt", "file1.txt"], tab.Items.Select(i => i.Name));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root))
