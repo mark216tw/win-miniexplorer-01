@@ -10,7 +10,9 @@
     <Grid
         x:Name="RootGrid"
         Background="{ThemeResource AppBackgroundBrush}"
-        KeyDown="OnRootKeyDown">
+        KeyDown="OnRootKeyDown"
+        AllowDrop="True"
+        DragOver="OnRootDragOver">
         <Grid.RowDefinitions>
             <RowDefinition Height="32" />
             <RowDefinition Height="Auto" />
@@ -422,7 +424,7 @@
                 Grid.Column="4"
                 Visibility="Collapsed"
                 Pane="{x:Bind ViewModel.RightPane, Mode=OneWay}"
-                ColumnLayout="{x:Bind ViewModel.ColumnLayout, Mode=OneWay}"
+                ColumnLayout="{x:Bind ViewModel.RightColumnLayout, Mode=OneWay}"
                 IsMultiPaneActive="{x:Bind ViewModel.IsMultiPaneActive, Mode=OneWay}" />
 
             <!-- Right/Third Pane Resize Grip -->
@@ -443,7 +445,7 @@
                 Grid.Column="6"
                 Visibility="Collapsed"
                 Pane="{x:Bind ViewModel.ThirdPane, Mode=OneWay}"
-                ColumnLayout="{x:Bind ViewModel.ColumnLayout, Mode=OneWay}"
+                ColumnLayout="{x:Bind ViewModel.ThirdColumnLayout, Mode=OneWay}"
                 IsMultiPaneActive="{x:Bind ViewModel.IsMultiPaneActive, Mode=OneWay}" />
 
             <!-- Preview Pane Resize Grip -->

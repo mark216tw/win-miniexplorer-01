@@ -167,6 +167,72 @@
         <Setter Property="UseSystemFocusVisuals" Value="False" />
         <Setter Property="FocusVisualPrimaryThickness" Value="0" />
         <Setter Property="FocusVisualSecondaryThickness" Value="0" />
+        <!-- Own template instead of ListViewItemPresenter: its built-in press and drag animations move the row. -->
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListViewItem">
+                    <Grid
+                        MinHeight="{TemplateBinding MinHeight}"
+                        Background="Transparent">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="RowBackground.Background" Value="{ThemeResource ListViewItemBackgroundPointerOver}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="RowBackground.Background" Value="{ThemeResource ListViewItemBackgroundPointerOver}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Selected">
+                                        <VisualState.Setters>
+                                            <Setter Target="RowBackground.Background" Value="{ThemeResource ListViewItemBackgroundSelected}" />
+                                            <Setter Target="SelectionIndicator.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="PointerOverSelected">
+                                        <VisualState.Setters>
+                                            <Setter Target="RowBackground.Background" Value="{ThemeResource ListViewItemBackgroundSelectedPointerOver}" />
+                                            <Setter Target="SelectionIndicator.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="PressedSelected">
+                                        <VisualState.Setters>
+                                            <Setter Target="RowBackground.Background" Value="{ThemeResource ListViewItemBackgroundSelectedPressed}" />
+                                            <Setter Target="SelectionIndicator.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border
+                            x:Name="RowBackground"
+                            Margin="4,1"
+                            CornerRadius="{TemplateBinding CornerRadius}" />
+                        <Rectangle
+                            x:Name="SelectionIndicator"
+                            Width="3"
+                            Height="12"
+                            Margin="4,0,0,0"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Center"
+                            RadiusX="1.5"
+                            RadiusY="1.5"
+                            Fill="{ThemeResource ListViewItemSelectionIndicatorBrush}"
+                            Visibility="Collapsed" />
+                        <ContentPresenter
+                            Margin="{TemplateBinding Padding}"
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalAlignment="Center"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            ContentTransitions="{TemplateBinding ContentTransitions}" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="CompactGridViewItemStyle" TargetType="GridViewItem">

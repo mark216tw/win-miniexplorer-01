@@ -174,7 +174,15 @@
                         AutomationProperties.Name="重新整理"
                         Style="{StaticResource CompactIconButtonStyle}"
                         Click="OnRefreshClick">
-                        <FontIcon Glyph="&#xE72C;" FontSize="13" />
+                        <FontIcon
+                            x:Name="RefreshIcon"
+                            Glyph="&#xE72C;"
+                            FontSize="13"
+                            RenderTransformOrigin="0.5,0.5">
+                            <FontIcon.RenderTransform>
+                                <RotateTransform x:Name="RefreshIconRotate" />
+                            </FontIcon.RenderTransform>
+                        </FontIcon>
                     </Button>
                 </StackPanel>
 
@@ -328,7 +336,7 @@
                             x:Name="DateHeaderColumn"
                             Tag="DateModified"
                             Width="{x:Bind ColumnLayout.DateModifiedWidth, Mode=OneWay}"
-                            Visibility="{Binding IsDateModifiedVisible, Source={StaticResource SharedColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}">
+                            Visibility="{Binding IsDateModifiedVisible, Source={StaticResource PaneColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}">
                             <Button
                                 x:Name="DateSortButton"
                                 AutomationProperties.Name="依修改日期排序"
@@ -354,7 +362,7 @@
                             x:Name="TypeHeaderColumn"
                             Tag="Type"
                             Width="{x:Bind ColumnLayout.TypeWidth, Mode=OneWay}"
-                            Visibility="{Binding IsTypeVisible, Source={StaticResource SharedColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}">
+                            Visibility="{Binding IsTypeVisible, Source={StaticResource PaneColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}">
                             <Button
                                 x:Name="TypeSortButton"
                                 AutomationProperties.Name="依類型排序"
@@ -380,7 +388,7 @@
                             x:Name="SizeHeaderColumn"
                             Tag="Size"
                             Width="{x:Bind ColumnLayout.SizeWidth, Mode=OneWay}"
-                            Visibility="{Binding IsSizeVisible, Source={StaticResource SharedColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}">
+                            Visibility="{Binding IsSizeVisible, Source={StaticResource PaneColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}">
                             <Button
                                 x:Name="SizeSortButton"
                                 AutomationProperties.Name="依大小排序"
@@ -448,7 +456,7 @@
                                 Opacity="{x:Bind ItemOpacity, Mode=OneWay}">
                                 <Grid
                                     Tag="Name"
-                                    Width="{Binding NameWidth, Source={StaticResource SharedColumnLayout}}"
+                                    Width="{Binding NameWidth, Source={StaticResource PaneColumnLayout}}"
                                     Padding="0,0,8,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -482,24 +490,24 @@
 
                                 <TextBlock
                                     Tag="DateModified"
-                                    Width="{Binding DateModifiedWidth, Source={StaticResource SharedColumnLayout}}"
-                                    Visibility="{Binding IsDateModifiedVisible, Source={StaticResource SharedColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}"
+                                    Width="{Binding DateModifiedWidth, Source={StaticResource PaneColumnLayout}}"
+                                    Visibility="{Binding IsDateModifiedVisible, Source={StaticResource PaneColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}"
                                     Padding="0,0,8,0"
                                     Text="{x:Bind DateModifiedDisplay, Mode=OneWay}"
                                     Style="{StaticResource CompactCaptionTextStyle}"
                                     FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
                                 <TextBlock
                                     Tag="Type"
-                                    Width="{Binding TypeWidth, Source={StaticResource SharedColumnLayout}}"
-                                    Visibility="{Binding IsTypeVisible, Source={StaticResource SharedColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}"
+                                    Width="{Binding TypeWidth, Source={StaticResource PaneColumnLayout}}"
+                                    Visibility="{Binding IsTypeVisible, Source={StaticResource PaneColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}"
                                     Padding="0,0,8,0"
                                     Text="{x:Bind TypeDisplayName}"
                                     Style="{StaticResource CompactCaptionTextStyle}"
                                     FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
                                 <TextBlock
                                     Tag="Size"
-                                    Width="{Binding SizeWidth, Source={StaticResource SharedColumnLayout}}"
-                                    Visibility="{Binding IsSizeVisible, Source={StaticResource SharedColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}"
+                                    Width="{Binding SizeWidth, Source={StaticResource PaneColumnLayout}}"
+                                    Visibility="{Binding IsSizeVisible, Source={StaticResource PaneColumnLayout}, Converter={StaticResource BoolToVisibilityConverter}}"
                                     Padding="0,0,8,0"
                                     Text="{x:Bind SizeDisplay, Mode=OneWay}"
                                     Style="{StaticResource CompactCaptionTextStyle}"

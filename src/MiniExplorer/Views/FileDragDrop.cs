@@ -43,13 +43,38 @@ internal static class FileDragDrop
             return;
         }
 
-        var operation = Resolve(e, destination);
+        var operation = Resolve(e, destination, GetDragPaths(e));
         e.AcceptedOperation = operation;
         e.Handled = true;
-        if (operation != DataPackageOperation.None && e.DragUIOverride is { } ui)
+        if (e.DragUIOverride is not { } ui)
         {
-            var verb = operation == DataPackageOperation.Move ? "移動到" : "複製到";
-            ui.Caption = $"{verb}「{PathHelper.GetDisplayName(destination)}」";
+            return;
+        }
+
+        // The caption stays with the drag until it is replaced, so a refused target has to clear it.
+        ui.IsContentVisible = true;
+        ui.IsGlyphVisible = true;
+        ui.IsCaptionVisible = operation != DataPackageOperation.None;
+        var verb = operation == DataPackageOperation.Move ? "移動到" : "複製到";
+        ui.Caption = operation == DataPackageOperation.None
+            ? string.Empty
+            : $"{verb}「{PathHelper.GetDisplayName(destination)}」";
+    }
+
+    /// <summary>For places that take no files: refuses the drop and removes the previous target's caption.</summary>
+    public static void Reject(DragEventArgs e)
+    {
+        if (!HasFiles(e))
+        {
+            return;
+        }
+
+        e.AcceptedOperation = DataPackageOperation.None;
+        e.Handled = true;
+        if (e.DragUIOverride is { } ui)
+        {
+            ui.IsCaptionVisible = false;
+            ui.Caption = string.Empty;
         }
     }
 
@@ -63,7 +88,7 @@ internal static class FileDragDrop
             return null;
         }
 
-        var operation = Resolve(e, destination);
+        var operation = Resolve(e, destination, GetDragPaths(e));
         var internalPaths = InternalPaths;
         var data = e.DataView;
         e.Handled = true;
@@ -80,10 +105,12 @@ internal static class FileDragDrop
         return paths.Count == 0 ? null : (paths, destination, operation == DataPackageOperation.Move);
     }
 
-    private static DataPackageOperation Resolve(DragEventArgs e, string destination)
+    // Until the source paths are known the result is empty ("copy"), which never removes anything.
+    private static IReadOnlyList<string> GetDragPaths(DragEventArgs e) =>
+        InternalPaths ?? (ReferenceEquals(e.DataView, _externalData) ? _externalPaths : []);
+
+    private static DataPackageOperation Resolve(DragEventArgs e, string destination, IReadOnlyList<string> paths)
     {
-        // Until the source paths are known the result is "copy", which never removes anything.
-        var paths = InternalPaths ?? (ReferenceEquals(e.DataView, _externalData) ? _externalPaths : []);
         var operation = DropOperationResolver.Resolve(
             paths,
             destination,

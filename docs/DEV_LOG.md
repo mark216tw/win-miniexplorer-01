@@ -4,6 +4,140 @@
 
 ---
 
+## 2026-12-25 - v1.8.12
+
+### 目標
+拖曳到不能放下的目錄時，不要殘留上一個目標的提示訊息。
+
+### 變更
+- `Views/FileDragDrop.cs`：拒絕放下時一併清除並隱藏提示文字；新增 `Reject`。
+- `Views/MainWindow.xaml`、`MainWindow.Navigation.cs`：根容器接手沒有任何放下目標處理的拖曳，清除提示。
+- `Directory.Build.props`：版本遞增至 `1.8.12`。
+
+### 問題與解法
+- 提示文字只在可放下時設定，移到不可放下的目標時沿用舊值 → 每次 `DragOver` 都更新。
+
+### 待辦
+- 已通過 `dotnet build`；拖曳提示的實際畫面尚待人工確認。
+
+---
+
+## 2026-12-25 - v1.8.11
+
+### 目標
+拖曳時原始的目錄／檔案列不要位移。
+
+### 變更
+- `Styles/CommonStyles.xaml`：`CompactListViewItemStyle` 改用自訂 `ControlTemplate`（背景、選取指示條與內容），不含按下／拖曳動畫。
+- `Directory.Build.props`：版本遞增至 `1.8.11`。
+
+### 問題與解法
+- 推測位移來自預設 `ListViewItemPresenter` 內建動畫（未能以截圖直接觀察） → 改用不含該元件的範本。
+
+### 待辦
+- 拖曳時是否仍位移尚待人工確認；縮圖檢視未調整。
+
+## 2026-12-25 - v1.8.10
+
+### 目標
+修正拖曳時原始的目錄／檔案列閃爍。
+
+### 變更
+- `ExplorerPaneControl.DragDrop.cs`：新增 `RenderDragImageAsync`，分別算圖要保留的欄位再拼接，不再變更畫面上列的透明度。
+- `Directory.Build.props`：版本遞增至 `1.8.10`。
+
+### 問題與解法
+- v1.8.9 在算圖期間把原列的日期與大小暫時設為透明，畫面上看得到閃爍 → 改為完全不修改原列。
+
+### 待辦
+- 閃爍是否消除與拖曳預覽外觀尚待人工確認。
+
+## 2026-12-25 - v1.8.9
+
+### 目標
+拖曳目錄或檔案時，拖曳預覽不顯示修改日期與大小（取代 v1.8.7 已還原的做法）。
+
+### 變更
+- `ExplorerPaneControl.DragDrop.cs`：新增 `OnRowDragStarting`，以 `RenderTargetBitmap` 產生不含日期與大小的列影像，透過 `DragUI.SetContentFromSoftwareBitmap` 指定為拖曳預覽。
+- `ExplorerPaneControl.Columns.cs`：於 `OnDetailsListViewContainerContentChanging` 為清單列掛上 `DragStarting`。
+- `Directory.Build.props`：版本遞增至 `1.8.9`。
+
+### 問題與解法
+- v1.8.7 只在 `DragItemsStarting` 調整欄位透明度，時機依賴系統擷取快照，且清單原列在拖曳期間一直缺欄位 → 改為自行產生影像，欄位僅在算圖瞬間隱藏。
+- 以 `dotnet build -o` 指定輸出資料夾時不會帶出 XAML 資源，程式啟動即失敗 → 使用預設輸出資料夾。
+
+### 待辦
+- 已確認產生的影像只含圖示與名稱；螢幕上的實際拖曳外觀與多選拖曳尚待人工確認。
+
+## 2026-12-25 - v1.8.8
+
+### 目標
+還原 v1.8.7「拖曳時不顯示修改日期與大小」的調整，保留多窗格獨立欄寬。
+
+### 變更
+- `src/MiniExplorer/Views/Controls/ExplorerPaneControl.DragDrop.cs`：移除 `HideDraggedRowMetadata`、`RestoreDraggedRowMetadata` 與 `_dragHiddenMetadataElements`。
+- `src/MiniExplorer/Views/Controls/ExplorerPaneControl.xaml.cs`：移除 `Unloaded` 中的 `RestoreDraggedRowMetadata()` 呼叫。
+- `Directory.Build.props`：版本遞增至 `1.8.8`。
+
+### 問題與解法
+- 無。
+
+## 2026-12-25 - v1.8.7
+
+### 目標
+1. 拖曳目錄或檔案時，拖曳預覽不要顯示修改日期與大小（保留名稱、圖示與「移動到／複製到」提示）。
+2. 多窗格模式下，拖曳調整欄位寬度時各窗格彼此獨立、不再連動。
+
+### 變更
+- `src/MiniExplorer/Views/Controls/ExplorerPaneControl.DragDrop.cs`：於 `OnFileDragItemsStarting` 暫時將被拖曳列中 `DateModified` 與 `Size` 欄位的 `Opacity` 設為 `0`（不影響版面寬度），並於 `OnFileDragItemsCompleted` 還原。
+- `src/MiniExplorer/Views/Controls/ExplorerPaneControl.xaml.cs`：新增 `Unloaded` 時還原被隱藏欄位透明度；每個 `ExplorerPaneControl` 於 `InitializeComponent()` 前建立獨立的 `_rowColumnLayout` 並註冊至 `Resources["PaneColumnLayout"]`，與外部傳入的 `ColumnLayout` 同步。
+- `src/MiniExplorer/Views/Controls/ExplorerPaneControl.xaml`：欄位標頭可見性與明細列 `DataTemplate` 改綁定 `{StaticResource PaneColumnLayout}`。
+- `src/MiniExplorer/Models/AppSettings.cs`：新增 `RightPaneColumnWidths` 與 `ThirdPaneColumnWidths`（向下相容既有 `ColumnWidths`）。
+- `src/MiniExplorer/ViewModels/MainViewModel.cs`、`MainViewModel.StatusAndSettings.cs`：新增 `RightColumnLayout` 與 `ThirdColumnLayout`，載入與儲存時各自獨立持久化。
+- `src/MiniExplorer/Views/MainWindow.xaml`：右側與第三窗格分別綁定 `RightColumnLayout` 與 `ThirdColumnLayout`。
+- `src/MiniExplorer/Views/MainWindow.SettingsDialog.cs`：偏好設定中切換欄位顯示時同步套用至三個窗格的 `ColumnLayout`。
+- `Directory.Build.props`：版本遞增至 `1.8.7`。
+
+### 問題與解法
+- WinUI 3 `DetailsListView` 的拖曳預覽會直接擷取 `ListViewItem` 的視覺快照，因此僅靠 `DragUIOverride` 無法單獨隱藏部分欄位 → 改在 `OnFileDragItemsStarting` 暫時將該列的 `DateModified`／`Size` 元素透明度設為 `0`，拖曳結束後還原。
+- 多窗格原本共用單例 `SharedColumnLayout` 資源與 `ViewModel.ColumnLayout` → 改為每窗格獨立實例，並透過控制項區域 `Resources["PaneColumnLayout"]` 供 `ItemTemplate` 綁定。
+
+## 2026-12-25 - v1.8.6
+
+### 目標
+1. 加回拖曳時顯示的「移動到／複製到」文字、縮圖與動作圖示。
+2. 按下 F5 或重新整理時，加上明顯的動畫回饋。
+
+### 變更
+- `src/MiniExplorer/Views/FileDragDrop.cs`：`Over` 恢復 `IsContentVisible = true`、`IsGlyphVisible = true`、`IsCaptionVisible = true`，並恢復 `Caption = "{移動到|複製到}「<目標>」"`。
+- `src/MiniExplorer/Views/Controls/ExplorerPaneControl.xaml`：於重新整理按鈕圖示加上 `RefreshIcon` 與 `RotateTransform`（`RefreshIconRotate`）。
+- `src/MiniExplorer/Views/Controls/ExplorerPaneControl.xaml.cs`：新增 `RefreshAsync()` 與 `PlayRefreshAnimation()`（圖示 360° 旋轉 360ms + `FileListArea` 透明度 0.45 → 1.0 脈衝 220ms）。
+- `src/MiniExplorer/Views/MainWindow.Input.cs`、`ExplorerPaneControl.ContextMenu.cs`：F5 快捷鍵與右鍵選單重新整理改呼叫 `RefreshAsync()`。
+- `Directory.Build.props`：版本遞增至 `1.8.6`。
+
+### 問題與解法
+- 無。
+
+## 2026-12-25 - v1.8.5
+
+### 目標
+1. 拖曳目錄或檔案時，拖曳預覽只顯示名稱，不顯示日期、類型、大小、圖示或「移動到／複製到」等其他資訊。
+2. 拆分超過 800 行的大型 `.cs` 檔案為職責清楚的 `partial` 檔案（全專案所有 `.cs` 檔壓至 650 行以內）。
+
+### 變更
+- `src/MiniExplorer/Views/FileDragDrop.cs`：`Over` 透過 `DragUIOverride` 關閉 `IsContentVisible` 與 `IsGlyphVisible`，`Caption` 僅顯示拖曳項目名稱（多選時顯示「`<名稱>` 等 N 個項目」）。
+- 拆分 `ExplorerPaneControl.xaml.cs`（2122 → 647 行）：`ExplorerPaneControl.Columns.cs`、`ExplorerPaneControl.Selection.cs`、`ExplorerPaneControl.InlineRename.cs`。
+- 拆分 `MainWindow.xaml.cs`（1954 → 526 行）：`MainWindow.FileOperations.cs`、`MainWindow.Archive.cs`、`MainWindow.Navigation.cs`、`MainWindow.Input.cs`。
+- 拆分 `MainWindow.SettingsDialog.cs`（883 → 481 行）：`MainWindow.SystemContextMenuDialog.cs`。
+- 拆分 `ShellContextMenuService.cs`（1017 → 538 行）：`ShellContextMenuService.Session.cs`、`ShellContextMenuService.Interop.cs`。
+- 拆分 `ShellFileOperationService.cs`（861 → 522 行）：`ShellFileOperationService.Shell.cs`。
+- 拆分 `MainViewModel.cs`（959 → 565 行）：`MainViewModel.StatusAndSettings.cs`。
+- 拆分 `ExplorerTabViewModel.cs`（864 → 580 行）：`ExplorerTabViewModel.Items.cs`。
+- `Directory.Build.props`：版本遞增至 `1.8.5`。
+
+### 問題與解法
+- 無。
+
 ## 2026-12-25 - v1.8.4
 
 ### 目標

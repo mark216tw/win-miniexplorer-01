@@ -338,13 +338,7 @@ public sealed partial class ExplorerPaneControl
             }
 
             var refreshItem = new MenuFlyoutItem { Text = "重新整理 (F5)", Icon = new FontIcon { Glyph = "\uE72C" } };
-            refreshItem.Click += async (_, _) =>
-            {
-                if (Pane?.SelectedTab is not null)
-                {
-                    await Pane.SelectedTab.RefreshAsync();
-                }
-            };
+            refreshItem.Click += async (_, _) => await RefreshAsync();
             flyout.Items.Add(refreshItem);
 
             if (UndoDescriptionProvider?.Invoke() is { } undoDescription)

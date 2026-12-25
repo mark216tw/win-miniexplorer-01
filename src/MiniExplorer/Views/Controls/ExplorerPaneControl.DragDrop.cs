@@ -1,10 +1,14 @@
+using System.Runtime.InteropServices.WindowsRuntime;
 using Com.MiniExplorer.Models;
 using Com.MiniExplorer.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.Foundation;
+using Windows.Graphics.Imaging;
 using Windows.Storage;
 
 namespace Com.MiniExplorer.Views.Controls;
@@ -65,6 +69,67 @@ public sealed partial class ExplorerPaneControl
     private void OnFileDragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
     {
         FileDragDrop.InternalPaths = null;
+    }
+
+    // Raised on the row itself; replaces the default row snapshot with one that omits date and size.
+    private async void OnRowDragStarting(UIElement sender, DragStartingEventArgs args)
+    {
+        if (sender is not SelectorItem { ContentTemplateRoot: Panel row })
+        {
+            return;
+        }
+
+        var deferral = args.GetDeferral();
+        var position = args.GetPosition(row);
+        try
+        {
+            await RunSafeAsync(async () =>
+            {
+                var image = await RenderDragImageAsync(row);
+                var scale = XamlRoot.RasterizationScale;
+                var anchor = new Point(Math.Min(position.X * scale, image.PixelWidth), position.Y * scale);
+                args.DragUI.SetContentFromSoftwareBitmap(image, anchor);
+            }, "產生拖曳預覽");
+        }
+        finally
+        {
+            deferral.Complete();
+        }
+    }
+
+    // Renders the wanted cells one by one and joins them, so the row on screen is never touched (no flicker).
+    private static async Task<SoftwareBitmap> RenderDragImageAsync(Panel row)
+    {
+        var parts = new List<(byte[] Pixels, int Width, int Height)>();
+        foreach (var cell in row.Children.OfType<FrameworkElement>())
+        {
+            if (cell.Tag is "DateModified" or "Size" || cell.Visibility != Visibility.Visible || cell.ActualWidth <= 0)
+            {
+                continue;
+            }
+
+            var render = new RenderTargetBitmap();
+            await render.RenderAsync(cell);
+            parts.Add(((await render.GetPixelsAsync()).ToArray(), render.PixelWidth, render.PixelHeight));
+        }
+
+        var width = parts.Sum(part => part.Width);
+        var height = parts.Max(part => part.Height);
+        var pixels = new byte[width * height * 4];
+        var left = 0;
+        foreach (var part in parts)
+        {
+            var top = (height - part.Height) / 2;
+            for (var y = 0; y < part.Height; y++)
+            {
+                Array.Copy(part.Pixels, y * part.Width * 4, pixels, (((top + y) * width) + left) * 4, part.Width * 4);
+            }
+
+            left += part.Width;
+        }
+
+        return SoftwareBitmap.CreateCopyFromBuffer(
+            pixels.AsBuffer(), BitmapPixelFormat.Bgra8, width, height, BitmapAlphaMode.Premultiplied);
     }
 
     private async void OnAreaDragEnter(object sender, DragEventArgs e)

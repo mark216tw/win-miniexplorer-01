@@ -22,6 +22,10 @@ public sealed class AppSettings
 
     public ColumnWidthsSettings ColumnWidths { get; set; } = new();
 
+    public ColumnWidthsSettings? RightPaneColumnWidths { get; set; }
+
+    public ColumnWidthsSettings? ThirdPaneColumnWidths { get; set; }
+
     public int PaneCount { get; set; }
 
     public bool IsDualPaneEnabled { get; set; }
