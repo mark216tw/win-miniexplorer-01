@@ -18,6 +18,7 @@ public sealed partial class ShellFileOperationService
             Process.Start(new ProcessStartInfo
             {
                 FileName = path,
+                WorkingDirectory = GetWorkingDirectory(path),
                 UseShellExecute = true
             });
         }
@@ -35,6 +36,7 @@ public sealed partial class ShellFileOperationService
             Process.Start(new ProcessStartInfo
             {
                 FileName = path,
+                WorkingDirectory = GetWorkingDirectory(path),
                 UseShellExecute = true,
                 Verb = "runas"
             });
@@ -45,6 +47,9 @@ public sealed partial class ShellFileOperationService
             throw;
         }
     }
+
+    private static string GetWorkingDirectory(string path) =>
+        Directory.Exists(path) ? path : Path.GetDirectoryName(Path.GetFullPath(path)) ?? string.Empty;
 
     public void OpenWith(string path)
     {

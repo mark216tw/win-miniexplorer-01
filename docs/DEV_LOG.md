@@ -4,6 +4,23 @@
 
 ---
 
+## 2026-12-27 - v1.8.13
+
+### 目標
+修正雙擊 `.bat` 等檔案時，啟動後的工作目錄未指向檔案所在目錄的問題。
+
+### 變更
+- `Services/ShellFileOperationService.Shell.cs`：`OpenItem` 與 `RunAsAdministrator` 設定 `ProcessStartInfo.WorkingDirectory`（新增 `GetWorkingDirectory`）。
+- `Directory.Build.props`：版本遞增至 `1.8.13`。
+
+### 問題與解法
+- `ProcessStartInfo` 未指定 `WorkingDirectory`，`ShellExecute` 會沿用 `MiniExplorer` 處理序的目前目錄 → 明確帶入檔案所在目錄。
+
+### 待辦
+- `cmd.exe` 若以系統管理員身分（UAC 提權）執行，Windows 預設仍會切回 `System32`，屬於作業系統行為。
+
+---
+
 ## 2026-12-25 - v1.8.12
 
 ### 目標
