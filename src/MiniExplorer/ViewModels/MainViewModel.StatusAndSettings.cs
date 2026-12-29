@@ -304,6 +304,7 @@ public sealed partial class MainViewModel
             ThemePreset = Settings.ThemePreset,
             DisplayFontSize = DisplayTypographyViewModel.Normalize(Settings.DisplayFontSize),
             ShowHiddenFiles = ShowHiddenFiles,
+            PreferAppContextMenu = Settings.PreferAppContextMenu,
             AutoSyncTreeToFolder = Settings.AutoSyncTreeToFolder,
             AutoRefreshDrives = Settings.AutoRefreshDrives,
             DefaultViewMode = Settings.DefaultViewMode,

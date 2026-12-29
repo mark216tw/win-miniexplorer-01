@@ -433,6 +433,17 @@ public sealed partial class MainWindow
         systemMenuSection.Children.Add(systemMenuTextStack);
         systemMenuSection.Children.Add(configureSystemMenuButton);
 
+        var rightClickCombo = new ComboBox
+        {
+            Header = _localizationService.GetString("Settings_RightClickMenu.Text", "右鍵預設開啟（Shift＋右鍵開啟另一種）"),
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        rightClickCombo.Items.Add(_localizationService.GetString("RightClickMenu_System", "Windows 系統選單"));
+        rightClickCombo.Items.Add(_localizationService.GetString("RightClickMenu_App", "App 選單"));
+        rightClickCombo.SelectedIndex = ViewModel.Settings.PreferAppContextMenu ? 1 : 0;
+        rightClickCombo.SelectionChanged += (_, _) =>
+            ViewModel.Settings.PreferAppContextMenu = rightClickCombo.SelectedIndex == 1;
+
         var panel = new StackPanel
         {
             Spacing = 8,
@@ -448,6 +459,7 @@ public sealed partial class MainWindow
         panel.Children.Add(autoRefreshDrivesRow);
         panel.Children.Add(columnsSection);
         panel.Children.Add(CreateSettingsDivider());
+        panel.Children.Add(rightClickCombo);
         panel.Children.Add(systemMenuSection);
         panel.Children.Add(CreateSettingsDivider());
         panel.Children.Add(BuildAboutSection());

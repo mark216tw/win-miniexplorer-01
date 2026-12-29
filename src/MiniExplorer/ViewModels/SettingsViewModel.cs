@@ -43,6 +43,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial bool ShowHiddenFiles { get; set; }
 
     [ObservableProperty]
+    public partial bool PreferAppContextMenu { get; set; }
+
+    [ObservableProperty]
     public partial bool AutoSyncTreeToFolder { get; set; }
 
     [ObservableProperty]
@@ -107,6 +110,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    partial void OnPreferAppContextMenuChanged(bool value)
+    {
+        if (!_isLoadingSettings)
+        {
+            SettingsChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     partial void OnAutoSyncTreeToFolderChanged(bool value)
     {
         if (!_isLoadingSettings)
@@ -160,6 +171,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             DisplayFontSize = DisplayTypographyViewModel.Normalize(settings.DisplayFontSize);
             _typography.ApplyFontSize(DisplayFontSize);
             ShowHiddenFiles = settings.ShowHiddenFiles;
+            PreferAppContextMenu = settings.PreferAppContextMenu;
             AutoSyncTreeToFolder = settings.AutoSyncTreeToFolder;
             AutoRefreshDrives = settings.AutoRefreshDrives;
             DefaultViewMode = settings.DefaultViewMode;

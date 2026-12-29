@@ -59,7 +59,7 @@ public sealed partial class MainWindow : Window
 
         Title = _localizationService.GetString("AppTitle", "mini檔案總管");
         ExtendsContentIntoTitleBar = true;
-        SetTitleBar(AppTitleBar);
+        SetTitleBar(TitleDragRegion);
 
         _fileOperationService.OwnerWindow = WindowNative.GetWindowHandle(this);
         TrySetWindowIcon();
@@ -138,6 +138,8 @@ public sealed partial class MainWindow : Window
     private async void OnRootLoaded(object sender, RoutedEventArgs e)
     {
         RootGrid.Loaded -= OnRootLoaded;
+        UpdateTitleBarInset();
+        RootGrid.XamlRoot.Changed += (_, _) => UpdateTitleBarInset();
         await ViewModel.InitializeAsync(_preloadedSettings);
         UpdateLayoutColumns();
         if (ViewModel.Settings.AutoRefreshDrives)
@@ -149,6 +151,13 @@ public sealed partial class MainWindow : Window
         {
             await SyncTreeToActiveFolderAsync();
         }
+    }
+
+    // Keeps the toolbar clear of the system's minimise, maximise and close buttons.
+    private void UpdateTitleBarInset()
+    {
+        var inset = AppWindow.TitleBar.RightInset / (RootGrid.XamlRoot?.RasterizationScale ?? 1.0);
+        CaptionButtonsColumn.Width = new GridLength(inset > 0 ? inset : 138);
     }
 
     private async void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
@@ -426,7 +435,7 @@ public sealed partial class MainWindow : Window
         paneControl.ExtractZipHereRequested += async (_, item) => await RevealingNewItemsAsync(paneControl, () => HandleExtractZipHereAsync(paneControl, item));
         paneControl.ExtractZipToFolderRequested += async (_, item) => await RevealingNewItemsAsync(paneControl, () => HandleExtractZipToFolderAsync(paneControl, item));
         paneControl.RenameRequested += async (_, item) => await HandleRenameAsync(paneControl, item);
-        paneControl.DeleteRequested += async (_, req) => await HandleDeleteAsync(paneControl, req.Items, req.Permanent);
+        paneControl.DeleteRequested += async (_, req) => await HandleDeleteAsync(paneControl, req.Items.Select(i => i.FullPath).ToList(), req.Permanent);
         paneControl.NewFolderRequested += async (_, _) => await HandleCreateNewItemAsync(paneControl, isFolder: true);
         paneControl.NewFileRequested += async (_, _) => await HandleCreateNewItemAsync(paneControl, isFolder: false);
         paneControl.NewQuickFileRequested += async (_, defaultName) => await HandleCreateQuickFileAsync(paneControl, defaultName);
@@ -434,12 +443,13 @@ public sealed partial class MainWindow : Window
         paneControl.OpenInExplorerRequested += (_, path) => _fileOperationService.OpenInExplorer(path);
         paneControl.OpenInTerminalRequested += (_, dir) => _fileOperationService.OpenInTerminal(dir);
         paneControl.DirectSystemContextMenuRequested += (_, items) => HandleDirectSystemContextMenu(paneControl, items);
-        paneControl.SystemContextMenuRequested += (_, paths) => HandleShowSystemContextMenu(paths);
+        paneControl.SystemContextMenuRequested += (_, paths) => HandleShowSystemContextMenu(paneControl, paths);
         paneControl.SystemBackgroundContextMenuRequested += (_, dir) => HandleShowSystemBackgroundContextMenu(dir);
         paneControl.ShowPropertiesRequested += (_, path) => HandleShowProperties(path);
         paneControl.FilesDropped += async (_, drop) => await RevealingNewItemsAsync(paneControl, () => HandleFilesDroppedAsync(paneControl, drop.Paths, drop.Destination, drop.IsMove));
         paneControl.ColumnWidthsChanged += async (_, _) => await ViewModel.SaveSettingsAsync();
         paneControl.FirstLevelSystemMenuProvider = ResolveFirstLevelSystemMenu;
+        paneControl.PreferAppContextMenuProvider = () => ViewModel.Settings.PreferAppContextMenu;
         paneControl.UndoDescriptionProvider = () => _fileOperationService.History.Peek()?.Description;
         paneControl.UndoRequested += async (_, _) => await RunSafeAsync(HandleUndoAsync, "復原");
         paneControl.InlineRenameHandler = (item, newName) => CommitRenameAsync(paneControl, item, newName);

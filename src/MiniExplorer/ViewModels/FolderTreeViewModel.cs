@@ -123,6 +123,24 @@ public sealed partial class FolderTreeViewModel : ObservableObject
         return node;
     }
 
+    /// <summary>Takes a deleted folder's node out of both trees.</summary>
+    public void Remove(FolderTreeNode node)
+    {
+        static void RemoveFrom(ObservableCollection<FolderTreeNode> nodes, FolderTreeNode target)
+        {
+            if (!nodes.Remove(target))
+            {
+                foreach (var child in nodes)
+                {
+                    RemoveFrom(child.Children, target);
+                }
+            }
+        }
+
+        RemoveFrom(QuickAccessNodes, node);
+        RemoveFrom(DriveNodes, node);
+    }
+
     /// <summary>Adds and removes drive nodes, keeping the ones that stay (and what is expanded under them).</summary>
     public async Task RefreshDrivesAsync()
     {

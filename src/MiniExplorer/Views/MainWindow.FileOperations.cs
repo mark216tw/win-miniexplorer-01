@@ -273,7 +273,8 @@ public sealed partial class MainWindow
         }
     }
 
-    // Verbs the app carries out itself: the shell has no view of ours to rename in or open folders into.
+    // Verbs the app carries out itself: the shell has no view of ours to rename in or open folders into,
+    // and a delete it performs would be missing from Ctrl+Z.
     private void HandleDirectSystemContextMenu(ExplorerPaneControl paneControl, IReadOnlyList<FileSystemItem> items)
     {
         if (items.Count == 0)
@@ -282,38 +283,69 @@ public sealed partial class MainWindow
         }
 
         var single = items.Count == 1 ? items[0] : null;
-        Func<string, bool>? handleVerb = single is null
-            ? null
-            : verb =>
+        var paths = items.Select(i => i.FullPath).ToList();
+        ShowSystemContextMenu(paths, verb =>
+        {
+            if (TryHandleDeleteVerb(verb, paneControl, paths))
             {
-                if (verb == "rename")
-                {
-                    paneControl.Pane?.SelectedTab?.RequestReveal([single.FullPath], beginRename: true);
-                    return true;
-                }
+                return true;
+            }
 
-                if (verb is "open" or "explore" && single.IsDirectory)
-                {
-                    _ = RunSafeAsync(() => HandleOpenItemAsync(paneControl, single), "開啟項目");
-                    return true;
-                }
-
+            if (single is null)
+            {
                 return false;
-            };
+            }
 
-        ShowSystemContextMenu(items.Select(i => i.FullPath).ToList(), handleVerb);
+            if (verb == "rename")
+            {
+                paneControl.Pane?.SelectedTab?.RequestReveal([single.FullPath], beginRename: true);
+                return true;
+            }
+
+            if (verb is "open" or "explore" && single.IsDirectory)
+            {
+                _ = RunSafeAsync(() => HandleOpenItemAsync(paneControl, single), "開啟項目");
+                return true;
+            }
+
+            return false;
+        });
     }
 
-    private void ShowSystemContextMenu(IReadOnlyList<string> paths, Func<string, bool>? handleVerb)
+    private bool TryHandleDeleteVerb(
+        string verb,
+        ExplorerPaneControl paneControl,
+        IReadOnlyList<string> paths,
+        Action? completed = null)
+    {
+        if (verb != "delete")
+        {
+            return false;
+        }
+
+        // Read now: the key may be released before the delete gets to run.
+        var permanent = IsModifierDown(VirtualKey.Shift);
+        DispatcherQueue.TryEnqueue(async () =>
+        {
+            await RunSafeAsync(() => HandleDeleteAsync(paneControl, paths, permanent), "刪除項目");
+            completed?.Invoke();
+        });
+        return true;
+    }
+
+    private void ShowSystemContextMenu(IReadOnlyList<string> paths, Func<string, bool>? handleVerb, bool extendedVerbs = false)
     {
         var hwnd = WindowNative.GetWindowHandle(this);
-        if (!_shellContextMenuService.ShowContextMenu(hwnd, paths, extendedVerbs: false, handleVerb))
+        if (!_shellContextMenuService.ShowContextMenu(hwnd, paths, extendedVerbs, handleVerb))
         {
             ViewModel.ShowBanner("無法顯示 Windows 系統右鍵選單。");
         }
     }
 
-    private void HandleShowSystemContextMenu(IReadOnlyList<string> paths)
+    private void HandleShowSystemContextMenu(
+        ExplorerPaneControl paneControl,
+        IReadOnlyList<string> paths,
+        Action? deleted = null)
     {
         if (paths.Count == 0)
         {
@@ -321,11 +353,7 @@ public sealed partial class MainWindow
         }
 
         var shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
-        var hwnd = WindowNative.GetWindowHandle(this);
-        if (!_shellContextMenuService.ShowContextMenu(hwnd, paths, extendedVerbs: shift))
-        {
-            ViewModel.ShowBanner("無法顯示 Windows 系統右鍵選單。");
-        }
+        ShowSystemContextMenu(paths, verb => TryHandleDeleteVerb(verb, paneControl, paths, deleted), shift);
     }
 
     private void HandleShowSystemBackgroundContextMenu(string directoryPath)
@@ -557,10 +585,10 @@ public sealed partial class MainWindow
 
     private async Task HandleDeleteAsync(
         ExplorerPaneControl paneControl,
-        IReadOnlyList<FileSystemItem> items,
+        IReadOnlyList<string> paths,
         bool permanent)
     {
-        if (items.Count == 0)
+        if (paths.Count == 0)
         {
             return;
         }
@@ -571,7 +599,7 @@ public sealed partial class MainWindow
             {
                 XamlRoot = RootGrid.XamlRoot,
                 Title = _localizationService.GetString("ConfirmDeleteTitle", "確認永久刪除"),
-                Content = $"確定要永久刪除選取的 {items.Count} 個項目嗎？此操作無法復原。",
+                Content = $"確定要永久刪除選取的 {paths.Count} 個項目嗎？此操作無法復原。",
                 PrimaryButtonText = _localizationService.GetString("ConfirmDeletePrimary", "永久刪除"),
                 CloseButtonText = _localizationService.GetString("Dialog_Cancel", "取消"),
                 DefaultButton = ContentDialogButton.Close
@@ -585,9 +613,7 @@ public sealed partial class MainWindow
 
         try
         {
-            var result = await _fileOperationService.DeleteItemsAsync(
-                items.Select(i => i.FullPath).ToList(),
-                permanent);
+            var result = await _fileOperationService.DeleteItemsAsync(paths, permanent);
             if (paneControl.Pane?.SelectedTab is not null)
             {
                 await paneControl.Pane.SelectedTab.RefreshAsync();

@@ -200,6 +200,16 @@ public sealed partial class MainWindow
         }
     }
 
+    private async void OnFolderTreePointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.GetCurrentPoint(null).Properties.IsMiddleButtonPressed
+            && sender is FrameworkElement { Tag: FolderTreeNode node })
+        {
+            e.Handled = true;
+            await RunSafeAsync(() => ViewModel.ActivePane.OpenNewTabAsync(node.FullPath), "在新頁籤開啟資料夾");
+        }
+    }
+
     private void OnBookmarkDragOver(object sender, DragEventArgs e)
     {
         if (sender is FrameworkElement { Tag: BookmarkItem bookmark })
@@ -286,7 +296,16 @@ public sealed partial class MainWindow
 
         await RunSafeAsync(async () =>
         {
-            var node = await ViewModel.FolderTree.RevealAsync(path, cts.Token);
+            FolderTreeNode? node;
+            try
+            {
+                node = await ViewModel.FolderTree.RevealAsync(path, cts.Token);
+            }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested)
+            {
+                return;
+            }
+
             if (node is null || cts.IsCancellationRequested)
             {
                 return;
@@ -387,7 +406,7 @@ public sealed partial class MainWindow
     {
         if (sender is FrameworkElement { Tag: FolderTreeNode node })
         {
-            HandleShowSystemContextMenu([node.FullPath]);
+            HandleShowSystemContextMenu(GetActivePaneControl(), [node.FullPath], () => ForgetDeletedTreeNode(node));
         }
     }
 
@@ -401,7 +420,7 @@ public sealed partial class MainWindow
 
         // The app menu is an attached flyout: a ContextFlyout would keep this event from arriving.
         args.Handled = true;
-        if (IsModifierDown(VirtualKey.Shift))
+        if (IsModifierDown(VirtualKey.Shift) != ViewModel.Settings.PreferAppContextMenu)
         {
             FlyoutBase.ShowAttachedFlyout(element);
             return;
@@ -409,6 +428,11 @@ public sealed partial class MainWindow
 
         DispatcherQueue.TryEnqueue(() => ShowSystemContextMenu([node.FullPath], verb =>
         {
+            if (TryHandleDeleteVerb(verb, GetActivePaneControl(), [node.FullPath], () => ForgetDeletedTreeNode(node)))
+            {
+                return true;
+            }
+
             if (verb is not ("open" or "explore") || ViewModel.ActiveTab is not { } tab)
             {
                 return false;
@@ -417,6 +441,14 @@ public sealed partial class MainWindow
             _ = RunSafeAsync(() => tab.NavigateAsync(node.FullPath), "開啟資料夾");
             return true;
         }));
+    }
+
+    private void ForgetDeletedTreeNode(FolderTreeNode node)
+    {
+        if (!Directory.Exists(node.FullPath))
+        {
+            ViewModel.FolderTree.Remove(node);
+        }
     }
 
     private void OnFolderTreePropertiesClick(object sender, RoutedEventArgs e)

@@ -90,7 +90,9 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
 
     public bool HasActiveFilter => !string.IsNullOrWhiteSpace(FilterText);
 
-    public string EmptyStateText => HasActiveFilter
+    public string EmptyStateText => IsSearching
+        ? "搜尋中…"
+        : HasActiveFilter
         ? "找不到符合篩選條件的項目"
         : "這個資料夾是空的";
 
@@ -193,7 +195,7 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(EmptyStateText));
         if (!_suppressFilterApply)
         {
-            ApplyFilterAndSort();
+            ApplyFilterOrSearch();
         }
     }
 
@@ -344,7 +346,7 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
 
     public string GetStatusSummary()
     {
-        var totalText = $"共 {Items.Count} 個項目";
+        var totalText = SearchStatus.Length > 0 ? SearchStatus : $"共 {Items.Count} 個項目";
         if (SelectedCount == 0)
         {
             return totalText;
@@ -443,6 +445,7 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
             var previousPath = CurrentPath;
             if (!isSameDirectory)
             {
+                ExitSearch();
                 if (!string.IsNullOrEmpty(previousPath) && ViewStateProvider?.Invoke() is { } viewState)
                 {
                     _viewStates[previousPath] = viewState;
@@ -482,6 +485,19 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
             UpdateNavigationFlags();
 
             _allItems = [.. loaded];
+
+            // Search results stay on screen: background changes leave them, a requested refresh searches again.
+            if (isSameDirectory && IsSearchActive)
+            {
+                AttachWatcher(path);
+                if (!isSilentRefresh)
+                {
+                    IsLoading = false;
+                    await StartSearch(debounce: false);
+                }
+
+                return;
+            }
 
             var sortOrFilterChanged = !string.Equals(filterText, FilterText, StringComparison.Ordinal)
                 || sortColumn != SortColumn

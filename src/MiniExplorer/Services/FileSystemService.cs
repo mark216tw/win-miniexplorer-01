@@ -158,46 +158,138 @@ public sealed class FileSystemService : IFileSystemService
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var isHidden = (entry.Attributes & FileAttributes.Hidden) != 0;
-                if (entry is DirectoryInfo subDir)
-                {
-                    items.Add(new FileSystemItem
-                    {
-                        Name = subDir.Name,
-                        FullPath = subDir.FullName,
-                        IsDirectory = true,
-                        IsHidden = isHidden,
-                        Extension = string.Empty,
-                        TypeDisplayName = "檔案資料夾",
-                        SizeBytes = -1,
-                        SizeDisplay = string.Empty,
-                        DateModified = subDir.LastWriteTime,
-                        DateModifiedDisplay = subDir.LastWriteTime.ToString("yyyy/MM/dd HH:mm")
-                    });
-                }
-                else if (entry is FileInfo file)
-                {
-                    var ext = file.Extension;
-                    var typeName = GetFileTypeDisplayName(ext);
-
-                    items.Add(new FileSystemItem
-                    {
-                        Name = file.Name,
-                        FullPath = file.FullName,
-                        IsDirectory = false,
-                        IsHidden = isHidden,
-                        Extension = ext,
-                        TypeDisplayName = typeName,
-                        SizeBytes = file.Length,
-                        SizeDisplay = ByteSizeFormatter.Format(file.Length),
-                        DateModified = file.LastWriteTime,
-                        DateModifiedDisplay = file.LastWriteTime.ToString("yyyy/MM/dd HH:mm")
-                    });
-                }
+                items.Add(CreateItem(entry, location: string.Empty));
             }
 
             return items;
         }, cancellationToken);
+    }
+
+    public Task<bool> SearchAsync(
+        string rootDirectory,
+        string keyword,
+        bool includeHidden,
+        int limit,
+        Action<IReadOnlyList<FileSystemItem>> onBatch,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() =>
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                AttributesToSkip = includeHidden
+                    ? FileAttributes.None
+                    : FileAttributes.Hidden | FileAttributes.System
+            };
+
+            var pending = new Queue<DirectoryInfo>();
+            pending.Enqueue(new DirectoryInfo(rootDirectory));
+            var batch = new List<FileSystemItem>();
+            var lastFlush = Environment.TickCount64;
+            var found = 0;
+
+            void Flush()
+            {
+                if (batch.Count > 0)
+                {
+                    onBatch(batch.ToArray());
+                    batch.Clear();
+                }
+
+                lastFlush = Environment.TickCount64;
+            }
+
+            while (pending.TryDequeue(out var directory))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var location = Path.GetRelativePath(rootDirectory, directory.FullName);
+                if (location == ".")
+                {
+                    location = string.Empty;
+                }
+
+                try
+                {
+                    foreach (var entry in directory.EnumerateFileSystemInfos("*", options))
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+
+                        // Following junctions and symbolic links could loop forever. Cloud folders are
+                        // reparse points too, but have no link target and are searched.
+                        if (entry is DirectoryInfo child
+                            && ((child.Attributes & FileAttributes.ReparsePoint) == 0 || child.LinkTarget is null))
+                        {
+                            pending.Enqueue(child);
+                        }
+
+                        if (!entry.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        if (found == limit)
+                        {
+                            Flush();
+                            return true;
+                        }
+
+                        batch.Add(CreateItem(entry, location));
+                        found++;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.LogDebug(ex, "搜尋時略過無法讀取的資料夾：{Path}", directory.FullName);
+                }
+
+                if (batch.Count >= 200 || Environment.TickCount64 - lastFlush >= 250)
+                {
+                    Flush();
+                }
+            }
+
+            Flush();
+            return false;
+        }, cancellationToken);
+    }
+
+    private FileSystemItem CreateItem(FileSystemInfo entry, string location)
+    {
+        var isHidden = (entry.Attributes & FileAttributes.Hidden) != 0;
+        var modified = entry.LastWriteTime;
+        if (entry is not FileInfo file)
+        {
+            return new FileSystemItem
+            {
+                Name = entry.Name,
+                FullPath = entry.FullName,
+                Location = location,
+                IsDirectory = true,
+                IsHidden = isHidden,
+                Extension = string.Empty,
+                TypeDisplayName = "檔案資料夾",
+                SizeBytes = -1,
+                SizeDisplay = string.Empty,
+                DateModified = modified,
+                DateModifiedDisplay = modified.ToString("yyyy/MM/dd HH:mm")
+            };
+        }
+
+        return new FileSystemItem
+        {
+            Name = file.Name,
+            FullPath = file.FullName,
+            Location = location,
+            IsDirectory = false,
+            IsHidden = isHidden,
+            Extension = file.Extension,
+            TypeDisplayName = GetFileTypeDisplayName(file.Extension),
+            SizeBytes = file.Length,
+            SizeDisplay = ByteSizeFormatter.Format(file.Length),
+            DateModified = modified,
+            DateModifiedDisplay = modified.ToString("yyyy/MM/dd HH:mm")
+        };
     }
 
     public string? GetDriveFreeSpaceDisplay(string path)

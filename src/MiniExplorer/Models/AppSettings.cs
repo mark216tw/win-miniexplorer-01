@@ -36,6 +36,9 @@ public sealed class AppSettings
 
     public bool ShowHiddenFiles { get; set; }
 
+    /// <summary>True when a plain right-click opens the app's menu and Shift+right-click the Windows one.</summary>
+    public bool PreferAppContextMenu { get; set; }
+
     public bool AutoSyncTreeToFolder { get; set; }
 
     public bool AutoRefreshDrives { get; set; } = true;

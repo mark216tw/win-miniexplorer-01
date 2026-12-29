@@ -11,6 +11,11 @@ public sealed partial class FileSystemItem : ObservableObject
 
     public bool IsDirectory { get; init; }
 
+    /// <summary>Folder relative to the searched one; empty outside subfolder search results.</summary>
+    public string Location { get; init; } = string.Empty;
+
+    public string DisplayName => Location.Length == 0 ? Name : $"{Name}　—　{Location}";
+
     [ObservableProperty]
     public partial bool IsHidden { get; set; }
 

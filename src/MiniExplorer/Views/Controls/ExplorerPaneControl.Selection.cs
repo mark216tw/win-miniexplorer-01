@@ -198,6 +198,21 @@ public sealed partial class ExplorerPaneControl
         CancelPendingInlineRename();
 
         var activeListView = GetActiveListViewBase();
+        if (e.GetCurrentPoint(activeListView).Properties.IsMiddleButtonPressed)
+        {
+            var (folder, _) = HitTestFileListSource(
+                e.OriginalSource as DependencyObject,
+                activeListView,
+                relativeTo => e.GetCurrentPoint(relativeTo).Position);
+            if (folder is { IsDirectory: true })
+            {
+                e.Handled = true;
+                OpenInNewTabRequested?.Invoke(this, folder.FullPath);
+            }
+
+            return;
+        }
+
         if (activeListView.Items.Count == 0)
         {
             return;

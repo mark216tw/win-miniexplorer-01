@@ -153,6 +153,22 @@ public sealed partial class MainWindow
             e.Handled = true;
             activePaneControl.FocusAddressBar();
         }
+        else if (ctrl && shift && !alt && e.Key == VirtualKey.F)
+        {
+            e.Handled = true;
+            activePaneControl.ToggleSubfolderSearch();
+        }
+        else if (e.Key == VirtualKey.F6 && !ctrl && !alt && !isTextBox)
+        {
+            var selected = activePaneControl.GetSelectedItems();
+            if (selected.Count > 0 && ViewModel.GetOtherPane(activePaneControl.Pane) is not null)
+            {
+                e.Handled = true;
+                await RunSafeAsync(
+                    () => ViewModel.CopyOrMoveToOtherPaneAsync(selected.Select(i => i.FullPath).ToList(), isMove: shift),
+                    shift ? "移動到另一窗格" : "複製到另一窗格");
+            }
+        }
         else if (ctrl && e.Key == VirtualKey.F)
         {
             e.Handled = true;
@@ -267,7 +283,7 @@ public sealed partial class MainWindow
             if (selected.Count > 0)
             {
                 e.Handled = true;
-                await RunSafeAsync(() => HandleDeleteAsync(activePaneControl, selected, permanent: shift), "刪除項目");
+                await RunSafeAsync(() => HandleDeleteAsync(activePaneControl, selected.Select(i => i.FullPath).ToList(), permanent: shift), "刪除項目");
             }
         }
         else if (ctrl && !alt && e.Key is VirtualKey.Add or (VirtualKey)187 && !isTextBox)

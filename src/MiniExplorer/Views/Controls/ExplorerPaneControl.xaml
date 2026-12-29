@@ -18,6 +18,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Compact Navigation, Address & Filter Bar -->
@@ -184,15 +185,27 @@
                     <FontIcon Glyph="&#xE71C;" FontSize="13" />
                 </Button>
 
-                <Grid x:Name="FilterHost" Grid.Column="2" Width="180">
+                <Grid x:Name="FilterHost" Grid.Column="2" Width="208" ColumnSpacing="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ToggleButton
+                        AutomationProperties.Name="包含子資料夾"
+                        ToolTipService.ToolTip="包含子資料夾搜尋 (Ctrl+Shift+F)"
+                        Style="{StaticResource CompactToggleButtonStyle}"
+                        AllowFocusOnInteraction="False"
+                        IsChecked="{x:Bind Pane.SelectedTab.IncludeSubfolders, Mode=TwoWay}">
+                        <FontIcon Glyph="&#xE8B7;" FontSize="13" />
+                    </ToggleButton>
                     <TextBox
                         x:Name="FilterBox"
-                        x:Uid="FilterBox"
+                        Grid.Column="1"
                         Height="{Binding InputHeight, Source={StaticResource SharedTypography}}"
                         MinHeight="{Binding InputHeight, Source={StaticResource SharedTypography}}"
                         Padding="6,3,24,3"
                         FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
-                        PlaceholderText="篩選檔名 (Ctrl+F)"
+                        PlaceholderText="{x:Bind Pane.SelectedTab.FilterPlaceholder, Mode=OneWay}"
                         AutomationProperties.Name="篩選檔名"
                         Text="{x:Bind Pane.SelectedTab.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                         GotFocus="OnFilterBoxGotFocus"
@@ -200,6 +213,7 @@
                         KeyDown="OnFilterBoxKeyDown" />
                     <Button
                         x:Name="ClearFilterButton"
+                        Grid.Column="1"
                         HorizontalAlignment="Right"
                         VerticalAlignment="Center"
                         Width="20"
@@ -420,7 +434,7 @@
                                     <TextBlock
                                         Grid.Column="1"
                                         Tag="ItemNameText"
-                                        Text="{x:Bind Name}"
+                                        Text="{x:Bind DisplayName}"
                                         Style="{StaticResource CompactBodyTextStyle}"
                                         FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}" />
                                 </Grid>
@@ -494,7 +508,7 @@
                                 </Grid>
                                 <TextBlock
                                     Tag="ItemNameText"
-                                    Text="{x:Bind Name}"
+                                    Text="{x:Bind DisplayName}"
                                     FontSize="{Binding ThumbnailFontSize, Source={StaticResource SharedTypography}}"
                                     MaxLines="2"
                                     TextAlignment="Center"
@@ -570,6 +584,40 @@
                     Title="無法開啟目錄"
                     Message="{x:Bind Pane.SelectedTab.ErrorMessage, Mode=OneWay}"
                     IsOpen="{x:Bind Pane.SelectedTab.HasError, Mode=TwoWay}" />
+            </Grid>
+
+            <!-- Subfolder search progress -->
+            <Grid
+                Grid.Row="3"
+                Padding="8,2"
+                ColumnSpacing="8"
+                Background="{ThemeResource AppCardBackgroundBrush}"
+                BorderBrush="{ThemeResource AppBorderBrush}"
+                BorderThickness="0,1,0,0"
+                Visibility="{x:Bind Pane.SelectedTab.IsSearching, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ProgressRing
+                    Width="14"
+                    Height="14"
+                    MinWidth="14"
+                    MinHeight="14"
+                    IsActive="{x:Bind Pane.SelectedTab.IsSearching, Mode=OneWay}" />
+                <TextBlock
+                    Grid.Column="1"
+                    Text="{x:Bind Pane.SelectedTab.SearchStatus, Mode=OneWay}"
+                    Style="{StaticResource CompactCaptionTextStyle}"
+                    FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}" />
+                <Button
+                    Grid.Column="2"
+                    Content="停止"
+                    AutomationProperties.Name="停止搜尋"
+                    Padding="8,1"
+                    FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
+                    Click="OnStopSearchClick" />
             </Grid>
         </Grid>
     </Border>

@@ -9,7 +9,8 @@ public sealed partial class ExplorerTabViewModel
 {
     private bool ApplyFilterAndSort(bool preserveExistingItems = false)
     {
-        var result = FilterAndSortItems(_allItems, FilterText, SortColumn, SortDirection);
+        var source = IsSearchActive ? _searchResults : _allItems;
+        var result = FilterAndSortItems(source, FilterText, SortColumn, SortDirection);
         return ApplyResult(result, preserveExistingItems);
     }
 
@@ -290,5 +291,6 @@ public sealed partial class ExplorerTabViewModel
         _iconLoader?.Reset();
         _directoryWatcher?.Dispose();
         _directoryWatcher = null;
+        CancelSearch();
     }
 }

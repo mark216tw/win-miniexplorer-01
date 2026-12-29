@@ -43,9 +43,11 @@ public sealed partial class ExplorerPaneControl
 
         var selected = GetSelectedItems();
 
-        // Items get the Windows menu at once; Shift+right-click and empty space keep the app's own.
+        // The preference picks which menu a plain right-click on an item opens; Shift gives the other one.
         if (tappedItem is not null
-            && !InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down))
+            && InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down)
+                == (PreferAppContextMenuProvider?.Invoke() == true)
+            && HaveSameParent(selected))
         {
             e.Handled = true;
             DispatcherQueue.TryEnqueue(() => DirectSystemContextMenuRequested?.Invoke(this, selected));
@@ -56,6 +58,10 @@ public sealed partial class ExplorerPaneControl
         var flyout = BuildContextFlyout(selected, canPaste);
         flyout.ShowAt(listView, e.GetPosition(listView));
     }
+
+    // A shell menu acts on the children of one folder; search results can come from several.
+    private static bool HaveSameParent(IReadOnlyList<FileSystemItem> items) =>
+        items.Select(i => Path.GetDirectoryName(i.FullPath)).Distinct(StringComparer.OrdinalIgnoreCase).Count() <= 1;
 
     private static bool HasClipboardStorageItems()
     {
@@ -109,6 +115,13 @@ public sealed partial class ExplorerPaneControl
                 }
             };
             flyout.Items.Add(openItem);
+
+            if (selected.Count == 1 && primary.Location.Length > 0)
+            {
+                var openLocation = new MenuFlyoutItem { Text = "開啟所在資料夾", Icon = new FontIcon { Glyph = "\uE838" } };
+                openLocation.Click += async (_, _) => await OpenContainingFolderAsync(primary);
+                flyout.Items.Add(openLocation);
+            }
 
             if (selected.Count == 1 && IsExecutableFile(primary))
             {
@@ -178,11 +191,11 @@ public sealed partial class ExplorerPaneControl
 
             if (IsMultiPaneActive)
             {
-                var copyOther = new MenuFlyoutItem { Text = "複製到另一窗格", Icon = new FontIcon { Glyph = "\uE8C8" } };
+                var copyOther = new MenuFlyoutItem { Text = "複製到另一窗格 (F6)", Icon = new FontIcon { Glyph = "\uE8C8" } };
                 copyOther.Click += (_, _) => CopyToOtherPaneRequested?.Invoke(this, selected);
                 flyout.Items.Add(copyOther);
 
-                var moveOther = new MenuFlyoutItem { Text = "移動到另一窗格", Icon = new FontIcon { Glyph = "\uE8DE" } };
+                var moveOther = new MenuFlyoutItem { Text = "移動到另一窗格 (Shift+F6)", Icon = new FontIcon { Glyph = "\uE8DE" } };
                 moveOther.Click += (_, _) => MoveToOtherPaneRequested?.Invoke(this, selected);
                 flyout.Items.Add(moveOther);
             }
@@ -254,11 +267,18 @@ public sealed partial class ExplorerPaneControl
             showExplorer.Click += (_, _) => OpenInExplorerRequested?.Invoke(this, primary.FullPath);
             flyout.Items.Add(showExplorer);
 
-            AppendConfiguredFirstLevelSystemItems(flyout, selected);
+            var sameParent = HaveSameParent(selected);
+            if (sameParent)
+            {
+                AppendConfiguredFirstLevelSystemItems(flyout, selected);
+            }
 
             var systemMenu = new MenuFlyoutItem { Text = "顯示更多系統選項 (Windows 選單)", Icon = new FontIcon { Glyph = "\uE712" } };
             systemMenu.Click += (_, _) => SystemContextMenuRequested?.Invoke(this, selected.Select(i => i.FullPath).ToList());
-            flyout.Items.Add(systemMenu);
+            if (sameParent)
+            {
+                flyout.Items.Add(systemMenu);
+            }
 
             if (selected.Count == 1)
             {
@@ -450,6 +470,22 @@ public sealed partial class ExplorerPaneControl
         }
 
         return flyout;
+    }
+
+    private async Task OpenContainingFolderAsync(FileSystemItem item)
+    {
+        if (Pane?.SelectedTab is not { } tab || Path.GetDirectoryName(item.FullPath) is not { } folder)
+        {
+            return;
+        }
+
+        await RunSafeAsync(
+            async () =>
+            {
+                await tab.NavigateAsync(folder);
+                tab.RequestReveal([item.FullPath]);
+            },
+            "開啟所在資料夾");
     }
 
     private void AppendConfiguredFirstLevelSystemItems(MenuFlyout flyout, IReadOnlyList<FileSystemItem> selected)

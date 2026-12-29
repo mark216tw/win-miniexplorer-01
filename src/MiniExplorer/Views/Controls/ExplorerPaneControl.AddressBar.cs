@@ -11,8 +11,8 @@ namespace Com.MiniExplorer.Views.Controls;
 public sealed partial class ExplorerPaneControl
 {
     private const double CompactBarWidth = 560;
-    private const double FilterWidth = 180;
-    private const double CompactFilterWidth = 140;
+    private const double FilterWidth = 208;
+    private const double CompactFilterWidth = 168;
 
     private CancellationTokenSource? _suggestionCts;
     private bool _isFilterFocused;

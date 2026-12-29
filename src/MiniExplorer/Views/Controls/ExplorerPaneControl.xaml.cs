@@ -177,6 +177,8 @@ public sealed partial class ExplorerPaneControl : UserControl
 
     public Func<IReadOnlyList<FileSystemItem>, (IShellContextMenuSession? Session, IReadOnlyList<ShellMenuItemInfo> MatchedItems, IntPtr OwnerHwnd)>? FirstLevelSystemMenuProvider { get; set; }
 
+    public Func<bool>? PreferAppContextMenuProvider { get; set; }
+
     public Func<FileSystemItem, string, Task<bool>>? InlineRenameHandler { get; set; }
 
     /// <summary>What Ctrl+Z would undo, or null when there is nothing.</summary>
@@ -485,6 +487,10 @@ public sealed partial class ExplorerPaneControl : UserControl
         {
             UpdateFilterLayout();
         }
+        else if (e.PropertyName == nameof(ExplorerTabViewModel.SearchStatus))
+        {
+            SelectionOrNavigationChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     private void OnObservedTabNavigationCompleted(object? sender, EventArgs e)
@@ -549,6 +555,17 @@ public sealed partial class ExplorerPaneControl : UserControl
         if (Pane is not null)
         {
             PaneActivated?.Invoke(this, Pane);
+        }
+    }
+
+    private void OnStopSearchClick(object sender, RoutedEventArgs e) => Pane?.SelectedTab?.StopSearch();
+
+    public void ToggleSubfolderSearch()
+    {
+        if (Pane?.SelectedTab is { } tab)
+        {
+            tab.IncludeSubfolders = !tab.IncludeSubfolders;
+            FocusFilterBox();
         }
     }
 
