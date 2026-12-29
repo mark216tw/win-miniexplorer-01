@@ -96,14 +96,10 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
         bool isLocked = false,
         bool selectTab = true)
     {
-        var targetPath = !string.IsNullOrWhiteSpace(initialPath) && Directory.Exists(initialPath)
-            ? initialPath
-            : SelectedTab?.CurrentPath is { Length: > 0 } current && Directory.Exists(current)
-                ? current
-                : _fileSystemService.GetDefaultStartPath();
-
+        var currentPath = SelectedTab?.CurrentPath;
         var tab = CreateTab();
         tab.IsLocked = isLocked;
+        tab.PendingPath = initialPath ?? currentPath ?? string.Empty;
 
         Tabs.Add(tab);
         if (selectTab || SelectedTab is null)
@@ -111,8 +107,26 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
             SelectedTab = tab;
         }
 
-        await tab.NavigateAsync(targetPath);
+        // Probing an offline network path can take many seconds: never on the UI thread.
+        var targetPath = await Task.Run(() => ResolveStartPath(initialPath, currentPath));
+        if (string.IsNullOrEmpty(tab.CurrentPath))
+        {
+            await tab.NavigateAsync(targetPath);
+        }
+
         return tab;
+    }
+
+    private string ResolveStartPath(string? requestedPath, string? currentPath)
+    {
+        if (!string.IsNullOrWhiteSpace(requestedPath) && Directory.Exists(requestedPath))
+        {
+            return requestedPath;
+        }
+
+        return !string.IsNullOrEmpty(currentPath) && Directory.Exists(currentPath)
+            ? currentPath
+            : _fileSystemService.GetDefaultStartPath();
     }
 
     [RelayCommand]
@@ -124,7 +138,7 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
             return;
         }
 
-        await OpenNewTabAsync(source.CurrentPath, isLocked: false, selectTab: true);
+        await OpenNewTabAsync(source.SessionPath, isLocked: false, selectTab: true);
     }
 
     public bool CloseTab(ExplorerTabViewModel? tab)
@@ -143,9 +157,9 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
             return false;
         }
 
-        if (!string.IsNullOrWhiteSpace(target.CurrentPath))
+        if (!string.IsNullOrWhiteSpace(target.SessionPath))
         {
-            _tabs.RememberClosedPath(target.CurrentPath);
+            _tabs.RememberClosedPath(target.SessionPath);
         }
 
         if (_tabs.FindPaneShowing(target) is { } owner)
@@ -222,10 +236,10 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
     public List<TabSessionState> ExportSession()
     {
         return Tabs
-            .Where(t => !string.IsNullOrWhiteSpace(t.CurrentPath))
+            .Where(t => !string.IsNullOrWhiteSpace(t.SessionPath))
             .Select(t => new TabSessionState
             {
-                Path = t.CurrentPath,
+                Path = t.SessionPath,
                 IsLocked = t.IsLocked
             })
             .ToList();
@@ -235,11 +249,11 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
     public int ExportedIndexOf(ExplorerTabViewModel? tab) =>
         tab is null
             ? -1
-            : Tabs.Where(t => !string.IsNullOrWhiteSpace(t.CurrentPath)).ToList().IndexOf(tab);
+            : Tabs.Where(t => !string.IsNullOrWhiteSpace(t.SessionPath)).ToList().IndexOf(tab);
 
     /// <summary>
     /// Replaces the shared tabs without loading them. The result lines up with <paramref name="sessions"/>,
-    /// holding null where the folder no longer exists.
+    /// holding null for an entry without a path. A folder that cannot be read keeps its tab and shows the error.
     /// </summary>
     public IReadOnlyList<(ExplorerTabViewModel Tab, string Path)?> RecreateTabs(IReadOnlyList<TabSessionState> sessions)
     {
@@ -255,7 +269,7 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
         for (var i = 0; i < sessions.Count; i++)
         {
             var session = sessions[i];
-            if (string.IsNullOrWhiteSpace(session.Path) || !Directory.Exists(session.Path))
+            if (string.IsNullOrWhiteSpace(session.Path))
             {
                 continue;
             }
@@ -263,6 +277,7 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
             var tab = CreateTab();
             tab.Title = PathHelper.GetDisplayName(session.Path);
             tab.IsLocked = session.IsLocked;
+            tab.PendingPath = session.Path;
             Tabs.Add(tab);
             result[i] = (tab, session.Path);
         }

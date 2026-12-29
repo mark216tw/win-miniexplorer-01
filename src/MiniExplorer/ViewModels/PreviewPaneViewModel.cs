@@ -41,6 +41,8 @@ public sealed partial class PreviewPaneViewModel : ObservableObject, IDisposable
 
     public bool IsUnsupported => Preview.Kind == FilePreviewKind.Unsupported;
 
+    public bool IsTooLarge => Preview.Kind == FilePreviewKind.TooLarge;
+
     public bool IsDirectory => Preview.Kind == FilePreviewKind.Directory;
 
     public bool IsEmptySelection => Preview.Kind == FilePreviewKind.None;
@@ -51,6 +53,7 @@ public sealed partial class PreviewPaneViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasText));
         OnPropertyChanged(nameof(HasMetadata));
         OnPropertyChanged(nameof(IsUnsupported));
+        OnPropertyChanged(nameof(IsTooLarge));
         OnPropertyChanged(nameof(IsDirectory));
         OnPropertyChanged(nameof(IsEmptySelection));
     }

@@ -43,8 +43,12 @@ public partial class App : Application
             {
                 services.AddSingleton<ILocalizationService, LocalizationService>();
                 services.AddSingleton<ISettingsService, JsonSettingsService>();
-                services.AddSingleton<IFileSystemService, FileSystemService>();
-                services.AddSingleton<IFileOperationService, ShellFileOperationService>();
+                services.AddSingleton<FileSystemService>();
+                services.AddSingleton<IFileSystemService>(p => p.GetRequiredService<FileSystemService>());
+                services.AddSingleton<IDirectoryWatchGate>(p => p.GetRequiredService<FileSystemService>());
+                services.AddSingleton<IFileOperationService>(p => new ShellFileOperationService(
+                    p.GetRequiredService<ILogger<ShellFileOperationService>>(),
+                    watchGate: p.GetRequiredService<IDirectoryWatchGate>()));
                 services.AddSingleton<IShellContextMenuService, ShellContextMenuService>();
                 services.AddSingleton<IFilePreviewService, FilePreviewService>();
                 services.AddSingleton<IShellIconService, ShellIconService>();

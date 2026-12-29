@@ -9,6 +9,10 @@ public sealed partial class ExplorerTabViewModel
 {
     public const int SearchResultLimit = 5000;
 
+    /// <summary>Folders with at least this many items are filtered only once typing pauses.</summary>
+    public const int DeferredFilterThreshold = 2000;
+
+    private CancellationTokenSource? _filterCts;
     private List<FileSystemItem> _searchResults = [];
     private CancellationTokenSource? _searchCts;
 
@@ -17,6 +21,11 @@ public sealed partial class ExplorerTabViewModel
 
     /// <summary>The search most recently started; completed when none is running.</summary>
     public Task LatestSearch { get; private set; } = Task.CompletedTask;
+
+    public TimeSpan FilterDebounce { get; set; } = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>The deferred filter most recently started.</summary>
+    public Task LatestFilter { get; private set; } = Task.CompletedTask;
 
     [ObservableProperty]
     public partial bool IncludeSubfolders { get; set; }
@@ -64,14 +73,55 @@ public sealed partial class ExplorerTabViewModel
         }
 
         ExitSearch();
+        if (_allItems.Count >= DeferredFilterThreshold)
+        {
+            var cts = new CancellationTokenSource();
+            _filterCts = cts;
+            LatestFilter = ApplyFilterLaterAsync(cts);
+            return;
+        }
+
+        ApplyFilterNow();
+    }
+
+    private void ApplyFilterNow()
+    {
         ApplyFilterAndSort();
 
         // The count in the status bar changes even when no search status had to be cleared.
         OnPropertyChanged(nameof(SearchStatus));
     }
 
+    private async Task ApplyFilterLaterAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(FilterDebounce, cts.Token);
+            ApplyFilterNow();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(_filterCts, cts))
+            {
+                _filterCts = null;
+            }
+
+            cts.Dispose();
+        }
+    }
+
+    private void CancelPendingFilter()
+    {
+        _filterCts?.Cancel();
+        _filterCts = null;
+    }
+
     private void ExitSearch()
     {
+        CancelPendingFilter();
         CancelSearch();
         _searchResults = [];
         SearchStatus = string.Empty;
@@ -86,6 +136,7 @@ public sealed partial class ExplorerTabViewModel
 
     private Task StartSearch(bool debounce)
     {
+        CancelPendingFilter();
         CancelSearch();
         var cts = new CancellationTokenSource();
         _searchCts = cts;

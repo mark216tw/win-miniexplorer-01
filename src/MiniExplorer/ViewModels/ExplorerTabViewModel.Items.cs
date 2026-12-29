@@ -256,6 +256,13 @@ public sealed partial class ExplorerTabViewModel
                     return;
                 }
 
+                // Cancelling a running load for every change could keep a large busy folder from ever finishing.
+                if (_loadCts is not null)
+                {
+                    _refreshPending = true;
+                    return;
+                }
+
                 _ = StartLoad(CurrentPath, isSilentRefresh: true);
             });
         });
@@ -312,6 +319,7 @@ public sealed partial class ExplorerTabViewModel
         ViewStateProvider = null;
         _loadCts?.Cancel();
         _loadCts = null;
+        CancelPendingFilter();
         _iconLoader?.Reset();
         _directoryWatcher?.Dispose();
         _directoryWatcher = null;

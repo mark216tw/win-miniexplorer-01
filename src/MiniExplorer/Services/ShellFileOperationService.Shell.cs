@@ -209,15 +209,23 @@ public sealed partial class ShellFileOperationService
         return items;
     }
 
-    private Task<FileOperationResult> RunShellOperationAsync(
+    private async Task<FileOperationResult> RunShellOperationAsync(
         ShellFileOperation.Kind kind,
         IReadOnlyList<ShellFileOperation.Item> items,
         string? destinationDirectory,
         CancellationToken cancellationToken)
     {
-        return items.Count == 0
-            ? Task.FromResult(FileOperationResult.Nothing)
-            : ShellFileOperation.RunAsync(kind, items, destinationDirectory, OwnerWindow, _interactive, cancellationToken);
+        if (items.Count == 0)
+        {
+            return FileOperationResult.Nothing;
+        }
+
+        using var released = kind == ShellFileOperation.Kind.Copy
+            ? null
+            : _watchGate?.Suspend(items.Select(i => i.Path).ToList());
+        return await ShellFileOperation
+            .RunAsync(kind, items, destinationDirectory, OwnerWindow, _interactive, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private static bool PathExists(string path) => File.Exists(path) || Directory.Exists(path);

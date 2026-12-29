@@ -6,5 +6,6 @@ public enum FilePreviewKind
     Directory = 1,
     Image = 2,
     Text = 3,
-    Unsupported = 4
+    Unsupported = 4,
+    TooLarge = 5
 }

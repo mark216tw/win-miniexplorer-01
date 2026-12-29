@@ -6,13 +6,15 @@ using Microsoft.Extensions.Logging;
 
 namespace Com.MiniExplorer.Services;
 
-public sealed class FileSystemService : IFileSystemService
+public sealed class FileSystemService : IFileSystemService, IDirectoryWatchGate
 {
     private const uint FileAttributeNormal = 0x00000080;
     private const uint ShgfiTypeName = 0x000000400;
     private const uint ShgfiUseFileAttributes = 0x000000010;
 
     private readonly ILogger<FileSystemService> _logger;
+    private readonly object _watcherGate = new();
+    private readonly List<DebouncedDirectoryWatcher> _watchers = [];
     private readonly ConcurrentDictionary<string, string> _typeNameCache = new(StringComparer.OrdinalIgnoreCase);
 
     public FileSystemService(ILogger<FileSystemService> logger)
@@ -326,12 +328,40 @@ public sealed class FileSystemService : IFileSystemService
 
         try
         {
-            return new DebouncedDirectoryWatcher(directoryPath, onChanged, _logger);
+            var watcher = new DebouncedDirectoryWatcher(directoryPath, onChanged, _logger, Forget);
+            lock (_watcherGate)
+            {
+                _watchers.Add(watcher);
+            }
+
+            return watcher;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "建立目錄監控失敗：{Path}", directoryPath);
             return null;
+        }
+    }
+
+    public IDisposable Suspend(IReadOnlyList<string> folders)
+    {
+        List<DebouncedDirectoryWatcher> affected;
+        lock (_watcherGate)
+        {
+            affected = _watchers
+                .Where(w => folders.Any(f => PathHelper.IsSameOrInside(w.Path, f)))
+                .ToList();
+        }
+
+        affected.ForEach(w => w.Suspend());
+        return new Resumption(affected);
+    }
+
+    private void Forget(DebouncedDirectoryWatcher watcher)
+    {
+        lock (_watcherGate)
+        {
+            _watchers.Remove(watcher);
         }
     }
 
@@ -404,86 +434,151 @@ public sealed class FileSystemService : IFileSystemService
         }
     }
 
+    private sealed class Resumption(List<DebouncedDirectoryWatcher> watchers) : IDisposable
+    {
+        public void Dispose() => watchers.ForEach(w => w.Resume());
+    }
+
     private sealed class DebouncedDirectoryWatcher : IDisposable
     {
-        private readonly FileSystemWatcher _watcher;
+        private const int QuietMilliseconds = 400;
+
+        // Continuous changes, such as a download being written, must still show up.
+        private const int MaxWaitMilliseconds = 2000;
+
         private readonly Action _onChanged;
+        private readonly Action<DebouncedDirectoryWatcher> _onDisposed;
         private readonly ILogger _logger;
         private readonly Timer _debounceTimer;
+        private readonly object _gate = new();
+        private FileSystemWatcher? _watcher;
+        private long? _pendingSince;
         private bool _disposed;
 
-        public DebouncedDirectoryWatcher(string path, Action onChanged, ILogger logger)
+        public DebouncedDirectoryWatcher(
+            string path,
+            Action onChanged,
+            ILogger logger,
+            Action<DebouncedDirectoryWatcher> onDisposed)
         {
+            Path = path;
             _onChanged = onChanged;
+            _onDisposed = onDisposed;
             _logger = logger;
+            _watcher = CreateWatcher();
             _debounceTimer = new Timer(_ => TriggerCallback(), null, Timeout.Infinite, Timeout.Infinite);
+        }
 
-            _watcher = new FileSystemWatcher(path)
+        public string Path { get; }
+
+        /// <summary>Closes the folder handle, which would otherwise block moving a folder above it.</summary>
+        public void Suspend()
+        {
+            lock (_gate)
+            {
+                _watcher?.Dispose();
+                _watcher = null;
+            }
+        }
+
+        public void Resume()
+        {
+            lock (_gate)
+            {
+                if (_disposed || _watcher is not null)
+                {
+                    return;
+                }
+
+                try
+                {
+                    if (Directory.Exists(Path))
+                    {
+                        _watcher = CreateWatcher();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "恢復目錄監控失敗：{Path}", Path);
+                }
+            }
+
+            // Report what happened meanwhile, including the folder being gone.
+            Schedule();
+        }
+
+        private FileSystemWatcher CreateWatcher()
+        {
+            var watcher = new FileSystemWatcher(Path)
             {
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
-                IncludeSubdirectories = false,
-                EnableRaisingEvents = true
+                IncludeSubdirectories = false
             };
 
-            _watcher.Created += OnFsEvent;
-            _watcher.Deleted += OnFsEvent;
-            _watcher.Renamed += OnFsEvent;
-            _watcher.Changed += OnFsEvent;
-            _watcher.Error += OnError;
+            watcher.Created += OnFsEvent;
+            watcher.Deleted += OnFsEvent;
+            watcher.Renamed += OnFsEvent;
+            watcher.Changed += OnFsEvent;
+            watcher.Error += OnError;
+            watcher.EnableRaisingEvents = true;
+            return watcher;
         }
 
-        private void OnFsEvent(object sender, FileSystemEventArgs e)
-        {
-            if (_disposed)
-            {
-                return;
-            }
-
-            try
-            {
-                _debounceTimer.Change(400, Timeout.Infinite);
-            }
-            catch (ObjectDisposedException)
-            {
-            }
-        }
+        private void OnFsEvent(object sender, FileSystemEventArgs e) => Schedule();
 
         private void OnError(object sender, ErrorEventArgs e)
         {
             _logger.LogDebug(e.GetException(), "FileSystemWatcher 發生錯誤，將觸發重新整理。");
-            if (_disposed)
-            {
-                return;
-            }
+            Schedule();
+        }
 
-            try
+        private void Schedule()
+        {
+            lock (_gate)
             {
-                _debounceTimer.Change(400, Timeout.Infinite);
-            }
-            catch (ObjectDisposedException)
-            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                var now = Environment.TickCount64;
+                _pendingSince ??= now;
+                var remaining = Math.Max(0, MaxWaitMilliseconds - (now - _pendingSince.Value));
+                _debounceTimer.Change(Math.Min(QuietMilliseconds, remaining), Timeout.Infinite);
             }
         }
 
         private void TriggerCallback()
         {
-            if (!_disposed)
+            lock (_gate)
             {
-                _onChanged();
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _pendingSince = null;
             }
+
+            _onChanged();
         }
 
         public void Dispose()
         {
-            if (_disposed)
+            lock (_gate)
             {
-                return;
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _disposed = true;
+                _watcher?.Dispose();
+                _watcher = null;
+                _debounceTimer.Dispose();
             }
 
-            _disposed = true;
-            _watcher.EnableRaisingEvents = false;
-            _watcher.Dispose();
-            _debounceTimer.Dispose();
+            _onDisposed(this);
         }
     }
 }

@@ -9,6 +9,8 @@ namespace Com.MiniExplorer.Services;
 
 public sealed class FilePreviewService : IFilePreviewService
 {
+    public const long MaxImagePreviewBytes = 50L * 1024 * 1024;
+
     private const int MaxTextPreviewBytes = 64 * 1024;
     private const uint CpAcp = 0;
 
@@ -71,6 +73,20 @@ public sealed class FilePreviewService : IFilePreviewService
             var created = fileInfo.CreationTime.ToString("yyyy/MM/dd HH:mm");
             var modified = fileInfo.LastWriteTime.ToString("yyyy/MM/dd HH:mm");
             var sizeDisplay = ByteSizeFormatter.Format(fileInfo.Length);
+
+            if (ImageExtensions.Contains(item.Extension) && fileInfo.Length > MaxImagePreviewBytes)
+            {
+                return new FilePreviewData
+                {
+                    Kind = FilePreviewKind.TooLarge,
+                    Name = item.Name,
+                    FullPath = item.FullPath,
+                    TypeDescription = item.TypeDisplayName,
+                    SizeDisplay = sizeDisplay,
+                    DateModifiedDisplay = modified,
+                    DateCreatedDisplay = created
+                };
+            }
 
             if (ImageExtensions.Contains(item.Extension))
             {

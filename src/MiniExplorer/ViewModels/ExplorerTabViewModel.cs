@@ -25,6 +25,8 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
     private string? _watchedPath;
     private bool _suppressFilterApply;
     private bool _isDirty;
+    private bool _refreshPending;
+    private bool _neverListed;
     private bool _disposed;
     private readonly Dictionary<string, DirectoryViewState> _viewStates = new(StringComparer.OrdinalIgnoreCase);
     private Task _latestLoad = Task.CompletedTask;
@@ -73,6 +75,12 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial FileSortDirection SortDirection { get; set; } = FileSortDirection.Ascending;
+
+    /// <summary>The folder a new tab is about to show, until its first load finishes.</summary>
+    public string PendingPath { get; set; } = string.Empty;
+
+    /// <summary>The folder to remember for this tab, even while it is still loading.</summary>
+    public string SessionPath => CurrentPath.Length > 0 ? CurrentPath : PendingPath;
 
     public bool SortAscending => SortDirection == FileSortDirection.Ascending;
 
@@ -386,14 +394,21 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
         Action<string>? commitHistory = null,
         bool restoreView = false)
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         var previousCts = _loadCts;
         var cts = new CancellationTokenSource();
         _loadCts = cts;
         previousCts?.Cancel();
         var token = cts.Token;
 
-        var isSameDirectory = string.Equals(CurrentPath, path, StringComparison.OrdinalIgnoreCase);
+        // Retrying a folder that never listed counts as arriving there, so its remembered sort applies.
+        var isSameDirectory = !_neverListed && string.Equals(CurrentPath, path, StringComparison.OrdinalIgnoreCase);
         _isDirty = false;
+        _refreshPending = false;
 
         if (!isSilentRefresh)
         {
@@ -481,6 +496,7 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
                 UpdateBreadcrumbs(path);
             }
 
+            _neverListed = false;
             commitHistory?.Invoke(previousPath);
             UpdateNavigationFlags();
 
@@ -531,8 +547,19 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
             HasError = true;
             ErrorMessage = ex.Message;
 
+            // A tab that never loaded stays on the folder it was meant to show, so it can be retried.
+            if (string.IsNullOrEmpty(CurrentPath))
+            {
+                _neverListed = true;
+                CurrentPath = path;
+                EditablePath = path;
+                Title = PathHelper.GetDisplayName(path);
+                UpdateBreadcrumbs(path);
+                UpdateNavigationFlags();
+            }
+
             // A failed navigation leaves the current folder usable; only a folder that itself became unreadable is cleared.
-            if (isSameDirectory || string.IsNullOrEmpty(CurrentPath))
+            if (isSameDirectory || string.Equals(CurrentPath, path, StringComparison.OrdinalIgnoreCase))
             {
                 _allItems = [];
                 Items.Clear();
@@ -546,12 +573,20 @@ public sealed partial class ExplorerTabViewModel : ObservableObject, IDisposable
                 IsLoading = false;
             }
 
-            if (ReferenceEquals(_loadCts, cts))
+            var isCurrent = ReferenceEquals(_loadCts, cts);
+            if (isCurrent)
             {
                 _loadCts = null;
             }
 
             cts.Dispose();
+
+            // Changes seen during this load. Not recorded as the latest load: RefreshAsync must not wait for it.
+            if (isCurrent && _refreshPending && !_disposed && !HasError)
+            {
+                _refreshPending = false;
+                _ = LoadDirectoryInternalAsync(CurrentPath, isSilentRefresh: true);
+            }
         }
     }
 

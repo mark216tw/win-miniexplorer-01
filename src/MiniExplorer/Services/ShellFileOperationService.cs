@@ -17,10 +17,17 @@ public sealed partial class ShellFileOperationService : IFileOperationService
     private readonly ILogger<ShellFileOperationService> _logger;
     private readonly bool _interactive;
 
+    private readonly IDirectoryWatchGate? _watchGate;
+
     /// <param name="logger">Logger.</param>
     /// <param name="interactive">False suppresses every system dialog; conflicts are then overwritten and errors thrown.</param>
-    public ShellFileOperationService(ILogger<ShellFileOperationService> logger, bool interactive = true)
+    /// <param name="watchGate">Lets go of folder handles while items are moved or deleted.</param>
+    public ShellFileOperationService(
+        ILogger<ShellFileOperationService> logger,
+        bool interactive = true,
+        IDirectoryWatchGate? watchGate = null)
     {
+        _watchGate = watchGate;
         _logger = logger;
         _interactive = interactive;
     }

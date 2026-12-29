@@ -147,6 +147,21 @@
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
                     Spacing="8"
+                    Visibility="{x:Bind ViewModel.IsTooLarge, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <FontIcon Glyph="&#xEB9F;" FontSize="36" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                    <TextBlock
+                        x:Uid="PreviewTooLargeText"
+                        Text="圖片超過 50 MB，不載入預覽"
+                        Style="{StaticResource CompactCaptionTextStyle}"
+                        FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+
+                <StackPanel
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Spacing="8"
                     Visibility="{x:Bind ViewModel.IsDirectory, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                     <FontIcon Glyph="&#xE8B7;" FontSize="40" Foreground="{ThemeResource AppAccentBrush}" />
                     <TextBlock
