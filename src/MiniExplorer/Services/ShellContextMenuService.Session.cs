@@ -133,7 +133,11 @@ public sealed partial class ShellContextMenuService
         }
     }
 
-    private bool TrackAndInvokeContextMenu(IntPtr ownerHwnd, IntPtr contextMenuPtr, bool extendedVerbs)
+    private bool TrackAndInvokeContextMenu(
+        IntPtr ownerHwnd,
+        IntPtr contextMenuPtr,
+        bool extendedVerbs,
+        Func<string, bool>? handleVerb = null)
     {
         var contextMenu = (IContextMenu)Marshal.GetObjectForIUnknown(contextMenuPtr);
         var cm2 = TryQueryInterface<IContextMenu2>(contextMenuPtr, IidIContextMenu2, out var cm2Ptr);
@@ -152,7 +156,8 @@ public sealed partial class ShellContextMenuService
 
         try
         {
-            var flags = CmfNormal | CmfExplore | (extendedVerbs ? CmfExtendedVerbs : 0);
+            var flags = CmfNormal | CmfExplore | (extendedVerbs ? CmfExtendedVerbs : 0)
+                | (handleVerb is null ? 0 : CmfCanRename);
             var queryHr = contextMenu.QueryContextMenu(hMenu, 0, IdCmdFirst, IdCmdLast, flags);
             if (queryHr < 0)
             {
@@ -196,6 +201,12 @@ public sealed partial class ShellContextMenuService
 
             if (selectedCmd >= IdCmdFirst && selectedCmd <= IdCmdLast)
             {
+                if (handleVerb is not null
+                    && handleVerb(TryGetCommandVerb(contextMenu, selectedCmd - IdCmdFirst).ToLowerInvariant()))
+                {
+                    return true;
+                }
+
                 var verb = (IntPtr)(selectedCmd - IdCmdFirst);
                 var invoke = new CmInvokeCommandInfoEx
                 {

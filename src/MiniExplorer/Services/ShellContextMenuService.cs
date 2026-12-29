@@ -9,6 +9,7 @@ public sealed partial class ShellContextMenuService : IShellContextMenuService
 {
     private const uint CmfNormal = 0x00000000;
     private const uint CmfExplore = 0x00000004;
+    private const uint CmfCanRename = 0x00000010;
     private const uint CmfExtendedVerbs = 0x00000100;
     private const uint IdCmdFirst = 1;
     private const uint IdCmdLast = 0x7FFF;
@@ -45,7 +46,11 @@ public sealed partial class ShellContextMenuService : IShellContextMenuService
         _logger = logger;
     }
 
-    public bool ShowContextMenu(IntPtr ownerHwnd, IReadOnlyList<string> itemPaths, bool extendedVerbs = false)
+    public bool ShowContextMenu(
+        IntPtr ownerHwnd,
+        IReadOnlyList<string> itemPaths,
+        bool extendedVerbs = false,
+        Func<string, bool>? handleVerb = null)
     {
         if (ownerHwnd == IntPtr.Zero || itemPaths.Count == 0)
         {
@@ -114,7 +119,7 @@ public sealed partial class ShellContextMenuService : IShellContextMenuService
                 return false;
             }
 
-            return TrackAndInvokeContextMenu(ownerHwnd, contextMenuPtr, extendedVerbs);
+            return TrackAndInvokeContextMenu(ownerHwnd, contextMenuPtr, extendedVerbs, handleVerb);
         }
         catch (Exception ex)
         {

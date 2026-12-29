@@ -13,7 +13,6 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="AppTitle" xml:space="preserve"><value>mini檔案總管</value></data>
-  <data name="Toolbar_NewTab.ToolTipService.ToolTip" xml:space="preserve"><value>新增頁籤 (Ctrl+T)</value></data>
   <data name="Toolbar_ReopenTab.ToolTipService.ToolTip" xml:space="preserve"><value>重新開啟剛關閉的頁籤 (Ctrl+Shift+T)</value></data>
   <data name="Toolbar_PinBookmark.ToolTipService.ToolTip" xml:space="preserve"><value>將目前資料夾加入書籤列</value></data>
   <data name="Toolbar_ImportBookmarks.Text" xml:space="preserve"><value>匯入書籤 (JSON)...</value></data>

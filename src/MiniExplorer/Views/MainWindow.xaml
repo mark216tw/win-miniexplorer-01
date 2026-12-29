@@ -55,17 +55,10 @@
             BorderThickness="0,1,0,1">
             <StackPanel Orientation="Horizontal" Spacing="2">
                 <Button
-                    x:Uid="Toolbar_NewTab"
-                    AutomationProperties.Name="新增頁籤"
-                    Style="{StaticResource CompactIconButtonStyle}"
-                    Click="OnNewTabClick">
-                    <FontIcon Glyph="&#xE710;" FontSize="16" />
-                </Button>
-                <Button
                     x:Uid="Toolbar_ReopenTab"
                     AutomationProperties.Name="復原剛關閉的頁籤"
                     Style="{StaticResource CompactIconButtonStyle}"
-                    IsEnabled="{x:Bind ViewModel.ActivePane.CanReopenClosedTab, Mode=OneWay}"
+                    IsEnabled="{x:Bind ViewModel.Tabs.CanReopenClosedTab, Mode=OneWay}"
                     Click="OnReopenTabClick">
                     <FontIcon Glyph="&#xE7A7;" FontSize="16" />
                 </Button>
@@ -235,6 +228,10 @@
 
         <!-- Main Workspace -->
         <Grid Grid.Row="3" Padding="4">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="SidebarColumn" Width="204" MinWidth="140" />
                 <ColumnDefinition x:Name="SidebarResizeGripColumn" Width="6" />
@@ -247,9 +244,92 @@
                 <ColumnDefinition x:Name="PreviewPaneColumn" Width="0" />
             </Grid.ColumnDefinitions>
 
+            <!-- Tab strip shared by all panes -->
+            <TabView
+                x:Name="SharedTabView"
+                Grid.Column="2"
+                Grid.ColumnSpan="5"
+                TabWidthMode="SizeToContent"
+                CanReorderTabs="True"
+                CanDragTabs="True"
+                AllowDrop="True"
+                TabDragStarting="OnTabDragStarting"
+                TabDragCompleted="OnTabDragCompleted"
+                IsAddTabButtonVisible="True"
+                AddTabButtonClick="OnAddTabButtonClick"
+                TabCloseRequested="OnTabCloseRequested"
+                SelectionChanged="OnTabSelectionChanged">
+                <TabView.TabItemTemplate>
+                    <DataTemplate x:DataType="viewmodels:ExplorerTabViewModel">
+                        <TabViewItem
+                            IsClosable="{Binding IsLocked, Mode=OneWay, Converter={StaticResource InverseBoolConverter}}"
+                            ToolTipService.ToolTip="{x:Bind CurrentPath, Mode=OneWay}"
+                            Tag="{x:Bind}"
+                            AllowDrop="True"
+                            DragEnter="OnTabItemDragEnter"
+                            DragLeave="OnTabItemDragLeave"
+                            DragOver="OnTabItemDragOver"
+                            Drop="OnTabItemDrop"
+                            DoubleTapped="OnTabItemDoubleTapped">
+                            <TabViewItem.Header>
+                                <Grid
+                                    RowSpacing="2"
+                                    ToolTipService.ToolTip="{x:Bind CurrentPath, Mode=OneWay}">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="3" />
+                                    </Grid.RowDefinitions>
+                                    <StackPanel
+                                        Grid.Row="0"
+                                        Orientation="Horizontal"
+                                        Spacing="4"
+                                        VerticalAlignment="Center">
+                                        <FontIcon
+                                            Glyph="&#xE72E;"
+                                            FontSize="11"
+                                            Foreground="{ThemeResource AppAccentBrush}"
+                                            Visibility="{Binding IsLocked, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        <FontIcon
+                                            Glyph="&#xE8B7;"
+                                            FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
+                                            Foreground="{ThemeResource AppAccentBrush}" />
+                                        <TextBlock
+                                            Text="{x:Bind Title, Mode=OneWay}"
+                                            FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
+                                            FontWeight="{Binding IsSelected, Mode=OneWay, Converter={StaticResource BoolToFontWeightConverter}}"
+                                            MaxWidth="160"
+                                            TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <Border
+                                        Grid.Row="1"
+                                        Height="3"
+                                        CornerRadius="1.5"
+                                        Background="{ThemeResource AppAccentBrush}"
+                                        Visibility="{Binding IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                </Grid>
+                            </TabViewItem.Header>
+                            <TabViewItem.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Text="複製頁籤" Click="OnDuplicateTabMenuClick" Tag="{x:Bind}">
+                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="鎖定／解除鎖定頁籤" Click="OnToggleLockTabMenuClick" Tag="{x:Bind}">
+                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72E;" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="關閉其他頁籤" Click="OnCloseOtherTabsMenuClick" Tag="{x:Bind}" />
+                                    <MenuFlyoutItem Text="關閉頁籤" Click="OnCloseTabMenuClick" Tag="{x:Bind}" />
+                                </MenuFlyout>
+                            </TabViewItem.ContextFlyout>
+                        </TabViewItem>
+                    </DataTemplate>
+                </TabView.TabItemTemplate>
+            </TabView>
+
             <!-- Left Compact Folder Tree -->
             <Border
                 x:Name="SidebarBorder"
+                Grid.RowSpan="2"
                 Grid.Column="0"
                 Style="{StaticResource CompactCardBorderStyle}"
                 Padding="4">
@@ -277,11 +357,12 @@
                                         HasUnrealizedChildren="{x:Bind HasUnrealizedChildren, Mode=OneWay}"
                                         IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
                                         Tag="{x:Bind}"
+                                        ContextRequested="OnFolderTreeContextRequested"
                                         AllowDrop="True"
                                         DragEnter="OnDropTargetDragEnter"
                                         DragOver="OnFolderTreeDragOver"
                                         Drop="OnFolderTreeDrop">
-                                        <TreeViewItem.ContextFlyout>
+                                        <FlyoutBase.AttachedFlyout>
                                             <MenuFlyout>
                                                 <MenuFlyoutItem Text="開啟" Tag="{x:Bind}" Click="OnFolderTreeOpenClick">
                                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8E5;" /></MenuFlyoutItem.Icon>
@@ -309,7 +390,7 @@
                                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE946;" /></MenuFlyoutItem.Icon>
                                                 </MenuFlyoutItem>
                                             </MenuFlyout>
-                                        </TreeViewItem.ContextFlyout>
+                                        </FlyoutBase.AttachedFlyout>
                                         <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                                             <FontIcon Glyph="{x:Bind Glyph}" FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}" Foreground="{ThemeResource AppAccentBrush}" />
                                             <TextBlock Text="{x:Bind Name}" Style="{StaticResource CompactBodyTextStyle}" FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}" />
@@ -342,11 +423,12 @@
                                         HasUnrealizedChildren="{x:Bind HasUnrealizedChildren, Mode=OneWay}"
                                         IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}"
                                         Tag="{x:Bind}"
+                                        ContextRequested="OnFolderTreeContextRequested"
                                         AllowDrop="True"
                                         DragEnter="OnDropTargetDragEnter"
                                         DragOver="OnFolderTreeDragOver"
                                         Drop="OnFolderTreeDrop">
-                                        <TreeViewItem.ContextFlyout>
+                                        <FlyoutBase.AttachedFlyout>
                                             <MenuFlyout>
                                                 <MenuFlyoutItem Text="開啟" Tag="{x:Bind}" Click="OnFolderTreeOpenClick">
                                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8E5;" /></MenuFlyoutItem.Icon>
@@ -374,7 +456,7 @@
                                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE946;" /></MenuFlyoutItem.Icon>
                                                 </MenuFlyoutItem>
                                             </MenuFlyout>
-                                        </TreeViewItem.ContextFlyout>
+                                        </FlyoutBase.AttachedFlyout>
                                         <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                                             <FontIcon Glyph="{x:Bind Glyph}" FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}" Foreground="{ThemeResource AppAccentBrush}" />
                                             <TextBlock Text="{x:Bind Name}" Style="{StaticResource CompactBodyTextStyle}" FontSize="{Binding BodyFontSize, Source={StaticResource SharedTypography}}" />
@@ -390,6 +472,7 @@
             <!-- Sidebar Resize Grip -->
             <controls:ResizeGrip
                 x:Name="SidebarResizeGrip"
+                Grid.RowSpan="2"
                 Grid.Column="1"
                 ShowIndicatorLine="False"
                 AutomationProperties.Name="調整快速存取寬度"
@@ -401,6 +484,7 @@
             <!-- Left Explorer Pane -->
             <controls:ExplorerPaneControl
                 x:Name="LeftPaneControl"
+                Grid.Row="1"
                 Grid.Column="2"
                 Pane="{x:Bind ViewModel.LeftPane, Mode=OneWay}"
                 ColumnLayout="{x:Bind ViewModel.ColumnLayout, Mode=OneWay}"
@@ -409,6 +493,7 @@
             <!-- Left/Right Pane Resize Grip -->
             <controls:ResizeGrip
                 x:Name="LeftRightResizeGrip"
+                Grid.Row="1"
                 Grid.Column="3"
                 ShowIndicatorLine="False"
                 Visibility="Collapsed"
@@ -421,6 +506,7 @@
             <!-- Right Explorer Pane (2+ Pane Modes) -->
             <controls:ExplorerPaneControl
                 x:Name="RightPaneControl"
+                Grid.Row="1"
                 Grid.Column="4"
                 Visibility="Collapsed"
                 Pane="{x:Bind ViewModel.RightPane, Mode=OneWay}"
@@ -430,6 +516,7 @@
             <!-- Right/Third Pane Resize Grip -->
             <controls:ResizeGrip
                 x:Name="RightThirdResizeGrip"
+                Grid.Row="1"
                 Grid.Column="5"
                 ShowIndicatorLine="False"
                 Visibility="Collapsed"
@@ -442,6 +529,7 @@
             <!-- Third Explorer Pane (3 Pane Mode) -->
             <controls:ExplorerPaneControl
                 x:Name="ThirdPaneControl"
+                Grid.Row="1"
                 Grid.Column="6"
                 Visibility="Collapsed"
                 Pane="{x:Bind ViewModel.ThirdPane, Mode=OneWay}"
@@ -451,6 +539,7 @@
             <!-- Preview Pane Resize Grip -->
             <controls:ResizeGrip
                 x:Name="PreviewResizeGrip"
+                Grid.RowSpan="2"
                 Grid.Column="7"
                 ShowIndicatorLine="False"
                 Visibility="Collapsed"
@@ -463,12 +552,14 @@
             <!-- Right Preview Pane -->
             <controls:PreviewPaneControl
                 x:Name="PreviewPaneControl"
+                Grid.RowSpan="2"
                 Grid.Column="8"
                 Visibility="Collapsed"
                 ViewModel="{x:Bind ViewModel.PreviewPane, Mode=OneWay}" />
 
             <!-- Running compress / extract tasks -->
             <ItemsControl
+                Grid.Row="1"
                 Grid.Column="2"
                 Grid.ColumnSpan="7"
                 HorizontalAlignment="Right"
@@ -530,6 +621,7 @@
             <!-- Notification Banner -->
             <Border
                 x:Name="BannerContainer"
+                Grid.Row="1"
                 Grid.Column="2"
                 Grid.ColumnSpan="5"
                 VerticalAlignment="Bottom"

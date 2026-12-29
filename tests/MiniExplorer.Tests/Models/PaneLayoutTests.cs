@@ -57,4 +57,20 @@ public sealed class PaneLayoutTests
 
         Assert.Equal(2, settings.ResolvePaneCount());
     }
+
+    [Fact]
+    public void ResolveTabSession_MergesPerPaneTabsFromOlderSettings()
+    {
+        var settings = new AppSettings
+        {
+            LeftPaneTabs = [new TabSessionState { Path = "a" }, new TabSessionState { Path = "b" }],
+            LeftActiveTabIndex = 1,
+            RightPaneTabs = [new TabSessionState { Path = "c" }]
+        };
+
+        var session = settings.ResolveTabSession();
+
+        Assert.Equal(["a", "b", "c"], session.Tabs.Select(t => t.Path));
+        Assert.Equal((1, 2, -1), (session.LeftIndex, session.RightIndex, session.ThirdIndex));
+    }
 }

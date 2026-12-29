@@ -2,10 +2,13 @@ using Com.MiniExplorer.Helpers;
 using Com.MiniExplorer.Models;
 using Com.MiniExplorer.Services;
 using Com.MiniExplorer.ViewModels;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.System;
+using Windows.UI.Core;
 
 namespace Com.MiniExplorer.Views.Controls;
 
@@ -39,6 +42,16 @@ public sealed partial class ExplorerPaneControl
         }
 
         var selected = GetSelectedItems();
+
+        // Items get the Windows menu at once; Shift+right-click and empty space keep the app's own.
+        if (tappedItem is not null
+            && !InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down))
+        {
+            e.Handled = true;
+            DispatcherQueue.TryEnqueue(() => DirectSystemContextMenuRequested?.Invoke(this, selected));
+            return;
+        }
+
         var canPaste = HasClipboardStorageItems();
         var flyout = BuildContextFlyout(selected, canPaste);
         flyout.ShowAt(listView, e.GetPosition(listView));
@@ -384,6 +397,18 @@ public sealed partial class ExplorerPaneControl
             var newMd = new MenuFlyoutItem { Text = "Markdown 文件 (.md)", Icon = new FontIcon { Glyph = "\uE8A5" } };
             newMd.Click += (_, _) => NewQuickFileRequested?.Invoke(this, "新文件.md");
             newSub.Items.Add(newMd);
+
+            foreach (var (text, fileName, glyph) in new[]
+            {
+                ("Word 文件 (.docx)", "新增 Word 文件.docx", "\uE8A5"),
+                ("Excel 文件 (.xlsx)", "新增 Excel 工作表.xlsx", "\uE80A"),
+                ("PPT 文件 (.pptx)", "新增 PowerPoint 簡報.pptx", "\uE786")
+            })
+            {
+                var office = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+                office.Click += (_, _) => NewQuickFileRequested?.Invoke(this, fileName);
+                newSub.Items.Add(office);
+            }
 
             var newFile = new MenuFlyoutItem { Text = "自訂檔名...", Icon = new FontIcon { Glyph = "\uE70F" } };
             newFile.Click += (_, _) => NewFileRequested?.Invoke(this, EventArgs.Empty);

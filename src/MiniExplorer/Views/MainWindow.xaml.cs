@@ -79,6 +79,7 @@ public sealed partial class MainWindow : Window
         WirePaneEvents(LeftPaneControl);
         WirePaneEvents(RightPaneControl);
         WirePaneEvents(ThirdPaneControl);
+        InitializeTabStrip();
         PreviewPaneControl.CopyPathRequested += (_, path) => HandleCopyPaths([path]);
 
         RootGrid.AddHandler(
@@ -432,6 +433,7 @@ public sealed partial class MainWindow : Window
         paneControl.ToggleHiddenFilesRequested += async (_, _) => await ViewModel.ToggleHiddenFilesAsync();
         paneControl.OpenInExplorerRequested += (_, path) => _fileOperationService.OpenInExplorer(path);
         paneControl.OpenInTerminalRequested += (_, dir) => _fileOperationService.OpenInTerminal(dir);
+        paneControl.DirectSystemContextMenuRequested += (_, items) => HandleDirectSystemContextMenu(paneControl, items);
         paneControl.SystemContextMenuRequested += (_, paths) => HandleShowSystemContextMenu(paths);
         paneControl.SystemBackgroundContextMenuRequested += (_, dir) => HandleShowSystemBackgroundContextMenu(dir);
         paneControl.ShowPropertiesRequested += (_, path) => HandleShowProperties(path);

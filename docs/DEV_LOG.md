@@ -4,6 +4,30 @@
 
 ---
 
+## 2026-12-29 - v1.9.0
+
+### 目標
+頁籤列改為多窗格共用；「新增頁籤」工具列按鈕改為各窗格的「新增」目錄與文件選單；右鍵直接開系統選單。
+
+### 變更
+- `ViewModels/TabCollectionViewModel.cs`（新增）、`ExplorerPaneViewModel.cs`、`MainViewModel*.cs`：共用頁籤；點他窗格顯示中的頁籤時互換。
+- `Models/AppSettings.cs`：新增 `Tabs`；舊的各窗格頁籤只讀取並合併。
+- `Views/MainWindow.xaml`、`MainWindow.Tabs.cs`（新增）：共用頁籤列；`ExplorerPaneControl`：「新增」選單、關閉窗格按鈕移至導覽列。
+- 右鍵：項目與側邊欄目錄開系統選單，`Shift`＋右鍵開 App 選單；「重新命名」與資料夾「開啟」由 App 執行。清單空白處維持 App 選單。
+- `Assets/Templates/`：空白 `.docx`／`.xlsx`／`.pptx`（內嵌資源，不含作者資訊）。
+- 移除跨窗格拖曳頁籤（`AdoptTabAsync`）。版本 `1.9.0`。
+
+### 問題與解法
+- `Window` 內的 `DataTemplate` 不能用 `x:Bind` 搭配轉換器 → 改用 `{Binding}`。
+- 設了 `ContextFlyout` 的 `TreeViewItem` 收不到 `ContextRequested` → 改用 `AttachedFlyout`。
+
+### 待辦
+- 系統選單的「刪除」由 Windows 執行，不在 `Ctrl+Z` 復原紀錄內。
+- 首次開啟系統選單需載入第三方擴充，可能延遲數秒。
+- 拖曳頁籤排序與檔案拖到頁籤上，尚未實機驗證。
+
+---
+
 ## 2026-12-27 - v1.8.13
 
 ### 目標

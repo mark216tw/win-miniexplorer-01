@@ -70,21 +70,40 @@ public sealed class NavigationMemoryTests : IDisposable
     }
 
     [Fact]
-    public async Task AdoptTabAsync_MovesTheTabAndLeavesTheSourcePaneWithOne()
+    public async Task SharedTabs_ShowingAnotherPanesTabTradesPlaces()
     {
-        using var left = new ExplorerPaneViewModel("Left", _fs, null, NullLogger.Instance);
-        using var right = new ExplorerPaneViewModel("Right", _fs, null, NullLogger.Instance);
-        var moved = await left.OpenNewTabAsync(_child);
-        await right.OpenNewTabAsync(_root);
+        using var tabs = new TabCollectionViewModel();
+        using var left = new ExplorerPaneViewModel("Left", _fs, null, NullLogger.Instance, tabs: tabs);
+        using var right = new ExplorerPaneViewModel("Right", _fs, null, NullLogger.Instance, tabs: tabs);
+        var first = await left.OpenNewTabAsync(_child);
+        var second = await right.OpenNewTabAsync(_root);
 
-        await right.AdoptTabAsync(left, moved, 0);
+        left.ShowTab(second);
 
-        Assert.Same(moved, right.Tabs[0]);
-        Assert.Same(moved, right.SelectedTab);
-        Assert.True(moved.IsSelected);
-        var remaining = Assert.Single(left.Tabs);
-        Assert.NotSame(moved, remaining);
-        Assert.Equal(_child, remaining.CurrentPath);
+        Assert.Same(second, left.SelectedTab);
+        Assert.Same(first, right.SelectedTab);
+        Assert.True(first.IsSelected);
+        Assert.True(second.IsSelected);
+        Assert.Equal(2, left.Tabs.Count);
+    }
+
+    [Fact]
+    public async Task SharedTabs_ClosingKeepsOneTabForEveryPane()
+    {
+        using var tabs = new TabCollectionViewModel();
+        using var left = new ExplorerPaneViewModel("Left", _fs, null, NullLogger.Instance, tabs: tabs);
+        using var right = new ExplorerPaneViewModel("Right", _fs, null, NullLogger.Instance, tabs: tabs);
+        var first = await left.OpenNewTabAsync(_child);
+        var second = await right.OpenNewTabAsync(_root);
+
+        Assert.False(left.CloseTab(second));
+
+        var third = await left.OpenNewTabAsync(_grandChild);
+        Assert.True(left.CloseTab(second));
+
+        // The right pane takes the only tab the left one is not showing.
+        Assert.Same(third, left.SelectedTab);
+        Assert.Same(first, right.SelectedTab);
     }
 
     [Fact]

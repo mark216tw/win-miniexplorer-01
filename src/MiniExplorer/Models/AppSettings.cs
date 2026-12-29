@@ -42,6 +42,10 @@ public sealed class AppSettings
 
     public FileViewMode DefaultViewMode { get; set; } = FileViewMode.Details;
 
+    /// <summary>The tab list shared by all panes; the ActiveTabIndex values point into it.</summary>
+    public List<TabSessionState> Tabs { get; set; } = [];
+
+    // LeftPaneTabs, RightPaneTabs and ThirdPaneTabs are only read, from settings saved before 1.9.
     public List<TabSessionState> LeftPaneTabs { get; set; } = [];
 
     public int LeftActiveTabIndex { get; set; }
@@ -60,6 +64,24 @@ public sealed class AppSettings
         new(StringComparer.OrdinalIgnoreCase);
 
     public SystemContextMenuSettings SystemContextMenu { get; set; } = new();
+
+    /// <summary>The shared tabs and which one each pane shows; -1 means none.</summary>
+    public (IReadOnlyList<TabSessionState> Tabs, int LeftIndex, int RightIndex, int ThirdIndex) ResolveTabSession()
+    {
+        if (Tabs.Count > 0)
+        {
+            return (Tabs, LeftActiveTabIndex, RightActiveTabIndex, ThirdActiveTabIndex);
+        }
+
+        static int Offset(List<TabSessionState> tabs, int index, int start) =>
+            tabs.Count == 0 ? -1 : start + Math.Clamp(index, 0, tabs.Count - 1);
+
+        return (
+            [.. LeftPaneTabs, .. RightPaneTabs, .. ThirdPaneTabs],
+            Offset(LeftPaneTabs, LeftActiveTabIndex, 0),
+            Offset(RightPaneTabs, RightActiveTabIndex, LeftPaneTabs.Count),
+            Offset(ThirdPaneTabs, ThirdActiveTabIndex, LeftPaneTabs.Count + RightPaneTabs.Count));
+    }
 
     public int ResolvePaneCount() => PaneLayout.Normalize(PaneCount, IsDualPaneEnabled);
 }

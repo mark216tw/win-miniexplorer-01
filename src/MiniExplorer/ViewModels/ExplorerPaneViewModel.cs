@@ -15,7 +15,8 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
     private readonly IDirectorySortService? _directorySortService;
     private readonly ILogger _logger;
     private readonly Action<Action> _uiDispatch;
-    private readonly Stack<string> _recentlyClosedPaths = new();
+    private readonly TabCollectionViewModel _tabs;
+    private readonly bool _ownsTabs;
     private readonly CutItemsTracker? _cutItems;
     private bool _disposed;
 
@@ -26,8 +27,12 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
         ILogger logger,
         Action<Action>? uiDispatch = null,
         IDirectorySortService? directorySortService = null,
-        CutItemsTracker? cutItems = null)
+        CutItemsTracker? cutItems = null,
+        TabCollectionViewModel? tabs = null)
     {
+        _ownsTabs = tabs is null;
+        _tabs = tabs ?? new TabCollectionViewModel();
+        _tabs.Attach(this);
         _cutItems = cutItems;
         PaneId = paneId;
         _fileSystemService = fileSystemService;
@@ -39,16 +44,20 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
 
     public string PaneId { get; }
 
-    public ObservableCollection<ExplorerTabViewModel> Tabs { get; } = [];
+    public TabCollectionViewModel TabCollection => _tabs;
+
+    public ObservableCollection<ExplorerTabViewModel> Tabs => _tabs.Items;
+
+    /// <summary>The tab this pane showed most recently; it is shown again when the pane comes back.</summary>
+    public ExplorerTabViewModel? LastTab { get; set; }
+
+    public bool CanReopenClosedTab => _tabs.CanReopenClosedTab;
 
     [ObservableProperty]
     public partial ExplorerTabViewModel? SelectedTab { get; set; }
 
     [ObservableProperty]
     public partial bool IsActive { get; set; }
-
-    [ObservableProperty]
-    public partial bool CanReopenClosedTab { get; set; }
 
     [ObservableProperty]
     public partial bool ShowHiddenFiles { get; set; }
@@ -62,11 +71,12 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
     {
         if (oldValue is not null)
         {
-            oldValue.IsSelected = false;
+            oldValue.IsSelected = _tabs.FindPaneShowing(oldValue) is not null;
         }
 
         if (newValue is not null)
         {
+            LastTab = newValue;
             newValue.IsSelected = true;
         }
 
@@ -92,18 +102,8 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
                 ? current
                 : _fileSystemService.GetDefaultStartPath();
 
-        var tab = new ExplorerTabViewModel(
-            _fileSystemService,
-            _shellIconService,
-            _logger,
-            _uiDispatch,
-            _directorySortService)
-        {
-            IsLocked = isLocked,
-            ShowHiddenFiles = ShowHiddenFiles,
-            ViewMode = DefaultViewMode,
-            CutItems = _cutItems
-        };
+        var tab = CreateTab();
+        tab.IsLocked = isLocked;
 
         Tabs.Add(tab);
         if (selectTab || SelectedTab is null)
@@ -130,7 +130,9 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
     public bool CloseTab(ExplorerTabViewModel? tab)
     {
         var target = tab ?? SelectedTab;
-        if (target is null || target.IsLocked || Tabs.Count <= 1)
+
+        // Every pane on screen needs a tab of its own.
+        if (target is null || target.IsLocked || Tabs.Count <= Math.Max(1, _tabs.ShownCount))
         {
             return false;
         }
@@ -143,20 +145,37 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
 
         if (!string.IsNullOrWhiteSpace(target.CurrentPath))
         {
-            _recentlyClosedPaths.Push(target.CurrentPath);
-            CanReopenClosedTab = _recentlyClosedPaths.Count > 0;
+            _tabs.RememberClosedPath(target.CurrentPath);
         }
 
-        Tabs.RemoveAt(index);
-        target.Dispose();
-
-        if (ReferenceEquals(SelectedTab, target))
+        if (_tabs.FindPaneShowing(target) is { } owner)
         {
-            var nextIndex = Math.Clamp(index, 0, Tabs.Count - 1);
-            SelectedTab = Tabs[nextIndex];
+            // The nearest tab no pane is showing, to the right first.
+            owner.SelectedTab = Tabs.Skip(index + 1)
+                .Concat(Tabs.Take(index).Reverse())
+                .First(t => _tabs.FindPaneShowing(t) is null);
         }
 
+        Tabs.Remove(target);
+        target.Dispose();
         return true;
+    }
+
+    /// <summary>Shows a tab here; one that another pane is showing trades places with this pane's.</summary>
+    public void ShowTab(ExplorerTabViewModel? tab)
+    {
+        if (tab is null || ReferenceEquals(SelectedTab, tab) || !Tabs.Contains(tab))
+        {
+            return;
+        }
+
+        if (_tabs.FindPaneShowing(tab) is { } other)
+        {
+            SwapStateWith(other);
+            return;
+        }
+
+        SelectedTab = tab;
     }
 
     [RelayCommand]
@@ -168,43 +187,36 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
             return;
         }
 
-        var toClose = Tabs.Where(t => !ReferenceEquals(t, target) && !t.IsLocked).ToList();
+        ShowTab(target);
+        var toClose = Tabs.Where(t => !t.IsLocked && _tabs.FindPaneShowing(t) is null).ToList();
         foreach (var tab in toClose)
         {
             CloseTab(tab);
         }
-
-        SelectedTab = target;
     }
 
     [RelayCommand]
     public async Task ReopenClosedTabAsync()
     {
-        if (_recentlyClosedPaths.Count == 0)
+        if (_tabs.TakeClosedPath() is { } path)
         {
-            return;
+            await OpenNewTabAsync(path, isLocked: false, selectTab: true);
         }
-
-        var path = _recentlyClosedPaths.Pop();
-        CanReopenClosedTab = _recentlyClosedPaths.Count > 0;
-        await OpenNewTabAsync(path, isLocked: false, selectTab: true);
     }
 
     public void SelectAdjacentTab(int delta)
     {
-        if (Tabs.Count <= 1)
+        var candidates = Tabs
+            .Where(t => ReferenceEquals(t, SelectedTab) || _tabs.FindPaneShowing(t) is null)
+            .ToList();
+        if (candidates.Count <= 1)
         {
             return;
         }
 
-        var currentIndex = SelectedTab is null ? 0 : Tabs.IndexOf(SelectedTab);
-        if (currentIndex < 0)
-        {
-            currentIndex = 0;
-        }
-
-        var nextIndex = ((currentIndex + delta) % Tabs.Count + Tabs.Count) % Tabs.Count;
-        SelectedTab = Tabs[nextIndex];
+        var currentIndex = SelectedTab is null ? 0 : Math.Max(0, candidates.IndexOf(SelectedTab));
+        var nextIndex = ((currentIndex + delta) % candidates.Count + candidates.Count) % candidates.Count;
+        SelectedTab = candidates[nextIndex];
     }
 
     public List<TabSessionState> ExportSession()
@@ -219,8 +231,19 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
             .ToList();
     }
 
-    public async Task RestoreSessionAsync(IReadOnlyList<TabSessionState> sessions, int activeIndex)
+    /// <summary>Position of a tab within <see cref="ExportSession"/>, or -1.</summary>
+    public int ExportedIndexOf(ExplorerTabViewModel? tab) =>
+        tab is null
+            ? -1
+            : Tabs.Where(t => !string.IsNullOrWhiteSpace(t.CurrentPath)).ToList().IndexOf(tab);
+
+    /// <summary>
+    /// Replaces the shared tabs without loading them. The result lines up with <paramref name="sessions"/>,
+    /// holding null where the folder no longer exists.
+    /// </summary>
+    public IReadOnlyList<(ExplorerTabViewModel Tab, string Path)?> RecreateTabs(IReadOnlyList<TabSessionState> sessions)
     {
+        _tabs.ReleaseAllPanes();
         foreach (var existing in Tabs)
         {
             existing.Dispose();
@@ -228,81 +251,41 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
 
         Tabs.Clear();
 
-        var validSessions = sessions
-            .Where(s => !string.IsNullOrWhiteSpace(s.Path) && Directory.Exists(s.Path))
-            .ToList();
+        var result = new (ExplorerTabViewModel Tab, string Path)?[sessions.Count];
+        for (var i = 0; i < sessions.Count; i++)
+        {
+            var session = sessions[i];
+            if (string.IsNullOrWhiteSpace(session.Path) || !Directory.Exists(session.Path))
+            {
+                continue;
+            }
 
-        if (validSessions.Count == 0)
+            var tab = CreateTab();
+            tab.Title = PathHelper.GetDisplayName(session.Path);
+            tab.IsLocked = session.IsLocked;
+            Tabs.Add(tab);
+            result[i] = (tab, session.Path);
+        }
+
+        return result;
+    }
+
+    public async Task RestoreSessionAsync(IReadOnlyList<TabSessionState> sessions, int activeIndex)
+    {
+        var entries = RecreateTabs(sessions).OfType<(ExplorerTabViewModel Tab, string Path)>().ToList();
+        if (entries.Count == 0)
         {
             await OpenNewTabAsync(_fileSystemService.GetDefaultStartPath(), isLocked: false, selectTab: true);
             return;
         }
 
-        var tabEntries = new List<(ExplorerTabViewModel Tab, string Path)>(validSessions.Count);
-        foreach (var session in validSessions)
-        {
-            var tab = new ExplorerTabViewModel(
-                _fileSystemService,
-                _shellIconService,
-                _logger,
-                _uiDispatch,
-                _directorySortService)
-            {
-                Title = PathHelper.GetDisplayName(session.Path),
-                IsLocked = session.IsLocked,
-                ShowHiddenFiles = ShowHiddenFiles,
-                ViewMode = DefaultViewMode,
-                CutItems = _cutItems
-            };
-
-            Tabs.Add(tab);
-            tabEntries.Add((tab, session.Path));
-        }
-
-        var safeIndex = Math.Clamp(activeIndex, 0, Tabs.Count - 1);
-        SelectedTab = Tabs[safeIndex];
+        SelectedTab = Tabs[Math.Clamp(activeIndex, 0, Tabs.Count - 1)];
 
         // Start navigating the active tab first, then load the rest concurrently.
-        var navigationTasks = new List<Task>(tabEntries.Count)
-        {
-            tabEntries[safeIndex].Tab.NavigateAsync(tabEntries[safeIndex].Path)
-        };
-        for (var i = 0; i < tabEntries.Count; i++)
-        {
-            if (i != safeIndex)
-            {
-                navigationTasks.Add(tabEntries[i].Tab.NavigateAsync(tabEntries[i].Path));
-            }
-        }
-
-        await Task.WhenAll(navigationTasks);
-    }
-
-    /// <summary>Moves a tab from another pane into this one, keeping its history.</summary>
-    public async Task AdoptTabAsync(ExplorerPaneViewModel source, ExplorerTabViewModel tab, int index)
-    {
-        if (ReferenceEquals(source, this) || !source.Tabs.Contains(tab))
-        {
-            return;
-        }
-
-        // A pane never stays empty.
-        if (source.Tabs.Count == 1)
-        {
-            await source.OpenNewTabAsync(tab.CurrentPath, selectTab: false);
-        }
-
-        var sourceIndex = source.Tabs.IndexOf(tab);
-        var wasSelected = ReferenceEquals(source.SelectedTab, tab);
-        source.Tabs.RemoveAt(sourceIndex);
-        if (wasSelected)
-        {
-            source.SelectedTab = source.Tabs[Math.Clamp(sourceIndex, 0, source.Tabs.Count - 1)];
-        }
-
-        Tabs.Insert(Math.Clamp(index, 0, Tabs.Count), tab);
-        tab.ShowHiddenFiles = ShowHiddenFiles;
-        SelectedTab = tab;
+        await Task.WhenAll(entries
+            .OrderByDescending(e => ReferenceEquals(e.Tab, SelectedTab))
+            .Select(e => e.Tab.NavigateAsync(e.Path))
+            .ToList());
     }
 
     public void SwapStateWith(ExplorerPaneViewModel other)
@@ -312,43 +295,14 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
             return;
         }
 
-        var thisTabs = Tabs.ToList();
-        var otherTabs = other.Tabs.ToList();
-        var thisSelected = SelectedTab;
-        var otherSelected = other.SelectedTab;
-        var thisClosed = _recentlyClosedPaths.Reverse().ToList();
-        var otherClosed = other._recentlyClosedPaths.Reverse().ToList();
+        var mine = SelectedTab;
+        var theirs = other.SelectedTab;
 
-        Tabs.Clear();
-        other.Tabs.Clear();
-
-        foreach (var tab in otherTabs)
-        {
-            Tabs.Add(tab);
-        }
-
-        foreach (var tab in thisTabs)
-        {
-            other.Tabs.Add(tab);
-        }
-
-        _recentlyClosedPaths.Clear();
-        foreach (var path in otherClosed)
-        {
-            _recentlyClosedPaths.Push(path);
-        }
-
-        other._recentlyClosedPaths.Clear();
-        foreach (var path in thisClosed)
-        {
-            other._recentlyClosedPaths.Push(path);
-        }
-
-        CanReopenClosedTab = _recentlyClosedPaths.Count > 0;
-        other.CanReopenClosedTab = other._recentlyClosedPaths.Count > 0;
-
-        SelectedTab = otherSelected;
-        other.SelectedTab = thisSelected;
+        // Both let go first, so neither view detaches from a tab the other has just taken.
+        SelectedTab = null;
+        other.SelectedTab = null;
+        SelectedTab = theirs;
+        other.SelectedTab = mine;
     }
 
     public void Dispose()
@@ -359,9 +313,17 @@ public sealed partial class ExplorerPaneViewModel : ObservableObject, IDisposabl
         }
 
         _disposed = true;
-        foreach (var tab in Tabs)
+        if (_ownsTabs)
         {
-            tab.Dispose();
+            _tabs.Dispose();
         }
     }
+
+    private ExplorerTabViewModel CreateTab() =>
+        new(_fileSystemService, _shellIconService, _logger, _uiDispatch, _directorySortService)
+        {
+            ShowHiddenFiles = ShowHiddenFiles,
+            ViewMode = DefaultViewMode,
+            CutItems = _cutItems
+        };
 }

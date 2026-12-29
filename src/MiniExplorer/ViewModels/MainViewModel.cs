@@ -33,6 +33,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _saveSettingsCts;
     private string? _lastDriveSpacePath;
     private bool _isInitialized;
+    private TabCollectionViewModel _tabs = new();
     private bool _disposed;
 
     public MainViewModel(
@@ -99,6 +100,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ColumnLayoutViewModel ThirdColumnLayout { get; } = new();
 
     public DisplayTypographyViewModel Typography { get; }
+
+    /// <summary>The tab list shared by all panes.</summary>
+    public TabCollectionViewModel Tabs => _tabs;
 
     public ExplorerPaneViewModel LeftPane { get; private set; }
 
@@ -182,7 +186,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private ExplorerPaneViewModel CreatePane(string paneId, Action<Action>? uiDispatch)
     {
-        var pane = new ExplorerPaneViewModel(paneId, _fileSystemService, _shellIconService, _logger, uiDispatch, _directorySortService, CutItems);
+        var pane = new ExplorerPaneViewModel(paneId, _fileSystemService, _shellIconService, _logger, uiDispatch, _directorySortService, CutItems, _tabs);
         pane.SelectedTabChanged += (_, _) => UpdateStatusFromActivePane();
         return pane;
     }
@@ -193,6 +197,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         LeftPane.Dispose();
         RightPane.Dispose();
         ThirdPane.Dispose();
+        _tabs.Dispose();
+        _tabs = new TabCollectionViewModel();
 
         LeftPane = CreatePane("Left", uiDispatch);
         RightPane = CreatePane("Right", uiDispatch);
@@ -203,6 +209,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RightPane.IsActive = false;
         ThirdPane.IsActive = false;
 
+        OnPropertyChanged(nameof(Tabs));
         OnPropertyChanged(nameof(LeftPane));
         OnPropertyChanged(nameof(RightPane));
         OnPropertyChanged(nameof(ThirdPane));
@@ -238,28 +245,78 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ThirdPane.ShowHiddenFiles = _settings.ShowHiddenFiles;
         ThirdPane.DefaultViewMode = _settings.DefaultViewMode;
 
-        var paneCount = _settings.ResolvePaneCount();
-        var startupTasks = new List<Task>
-        {
-            FolderTree.InitializeAsync(),
-            LeftPane.RestoreSessionAsync(_settings.LeftPaneTabs, _settings.LeftActiveTabIndex)
-        };
-
-        if (paneCount >= 2 || _settings.RightPaneTabs.Count > 0)
-        {
-            startupTasks.Add(RightPane.RestoreSessionAsync(_settings.RightPaneTabs, _settings.RightActiveTabIndex));
-        }
-
-        if (paneCount >= 3 || _settings.ThirdPaneTabs.Count > 0)
-        {
-            startupTasks.Add(ThirdPane.RestoreSessionAsync(_settings.ThirdPaneTabs, _settings.ThirdActiveTabIndex));
-        }
-
-        await Task.WhenAll(startupTasks);
+        await Task.WhenAll(FolderTree.InitializeAsync(), RestoreTabsAsync());
 
         _isInitialized = true;
         UpdateStatusFromActivePane();
         return _settings;
+    }
+
+    private async Task RestoreTabsAsync()
+    {
+        var session = _settings.ResolveTabSession();
+        var entries = LeftPane.RecreateTabs(session.Tabs);
+        ExplorerTabViewModel? At(int index) => index >= 0 && index < entries.Count ? entries[index]?.Tab : null;
+
+        var paneCount = _settings.ResolvePaneCount();
+        LeftPane.SelectedTab = At(session.LeftIndex) ?? Tabs.Items.FirstOrDefault();
+        ExplorerPaneViewModel[] others = [RightPane, ThirdPane];
+        int[] indexes = [session.RightIndex, session.ThirdIndex];
+        for (var i = 0; i < others.Length; i++)
+        {
+            var tab = At(indexes[i]);
+            others[i].LastTab = tab;
+            if (paneCount >= i + 2 && tab is not null && Tabs.FindPaneShowing(tab) is null)
+            {
+                others[i].SelectedTab = tab;
+            }
+        }
+
+        // Tabs on screen start loading first.
+        await Task.WhenAll(entries
+            .OfType<(ExplorerTabViewModel Tab, string Path)>()
+            .OrderByDescending(e => e.Tab.IsSelected)
+            .Select(e => e.Tab.NavigateAsync(e.Path))
+            .ToList());
+
+        await EnsurePaneTabsAsync(paneCount);
+    }
+
+    // Every visible pane shows a tab: the one it had last, or a new one.
+    private async Task EnsurePaneTabsAsync(int paneCount)
+    {
+        ExplorerPaneViewModel[] panes = [LeftPane, RightPane, ThirdPane];
+        foreach (var pane in panes.Take(paneCount))
+        {
+            if (pane.SelectedTab is not null)
+            {
+                continue;
+            }
+
+            if (pane.LastTab is { } last && Tabs.Items.Contains(last) && Tabs.FindPaneShowing(last) is null)
+            {
+                pane.SelectedTab = last;
+            }
+            else
+            {
+                await pane.OpenNewTabAsync(ActiveTab?.CurrentPath
+                    ?? LeftPane.SelectedTab?.CurrentPath
+                    ?? _fileSystemService.GetDefaultStartPath());
+            }
+        }
+    }
+
+    private void ReleaseHiddenPanes()
+    {
+        if (PaneCount < 3)
+        {
+            ThirdPane.SelectedTab = null;
+        }
+
+        if (PaneCount < 2)
+        {
+            RightPane.SelectedTab = null;
+        }
     }
 
     private void ApplyVisualSettings(AppSettings settings)
@@ -327,21 +384,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public async Task CyclePaneCountAsync()
     {
         var nextPaneCount = PaneLayout.Next(PaneCount);
-        if (nextPaneCount >= 2 && RightPane.Tabs.Count == 0)
-        {
-            var initialPath = ActiveTab?.CurrentPath
-                ?? LeftPane.SelectedTab?.CurrentPath
-                ?? _fileSystemService.GetDefaultStartPath();
-            await RightPane.OpenNewTabAsync(initialPath);
-        }
-
-        if (nextPaneCount >= 3 && ThirdPane.Tabs.Count == 0)
-        {
-            var initialPath = ActiveTab?.CurrentPath
-                ?? LeftPane.SelectedTab?.CurrentPath
-                ?? _fileSystemService.GetDefaultStartPath();
-            await ThirdPane.OpenNewTabAsync(initialPath);
-        }
+        await EnsurePaneTabsAsync(nextPaneCount);
 
         PaneCount = nextPaneCount;
         if (nextPaneCount == PaneLayout.MinPaneCount)
@@ -349,6 +392,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             SetActivePane(LeftPane);
         }
 
+        ReleaseHiddenPanes();
         OnPropertyChanged(nameof(InactivePane));
         await SaveSettingsAsync();
     }
@@ -441,6 +485,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             SetActivePane(LeftPane);
         }
 
+        ReleaseHiddenPanes();
         OnPropertyChanged(nameof(InactivePane));
         UpdateStatusFromActivePane();
         await SaveSettingsAsync();

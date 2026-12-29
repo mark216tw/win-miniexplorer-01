@@ -17,134 +17,56 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-
-            <!-- Compact Multi-Tab Strip -->
-            <Grid Grid.Row="0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <TabView
-                    x:Name="PaneTabView"
-                    Grid.Column="0"
-                    TabWidthMode="SizeToContent"
-                    CanReorderTabs="True"
-                    CanDragTabs="True"
-                    AllowDrop="True"
-                    TabDragStarting="OnTabDragStarting"
-                    TabDragCompleted="OnTabDragCompleted"
-                    TabStripDragOver="OnTabStripDragOver"
-                    TabStripDrop="OnTabStripDrop"
-                    IsAddTabButtonVisible="True"
-                    AddTabButtonClick="OnAddTabButtonClick"
-                    TabCloseRequested="OnTabCloseRequested"
-                    SelectionChanged="OnTabSelectionChanged"
-                    TabItemsSource="{x:Bind Pane.Tabs, Mode=OneWay}"
-                    SelectedItem="{x:Bind Pane.SelectedTab, Mode=TwoWay}">
-                <TabView.TabItemTemplate>
-                    <DataTemplate x:DataType="vm:ExplorerTabViewModel">
-                        <TabViewItem
-                            IsClosable="{x:Bind IsLocked, Mode=OneWay, Converter={StaticResource InverseBoolConverter}}"
-                            ToolTipService.ToolTip="{x:Bind CurrentPath, Mode=OneWay}"
-                            Tag="{x:Bind}"
-                            AllowDrop="True"
-                            DragEnter="OnTabItemDragEnter"
-                            DragLeave="OnTabItemDragLeave"
-                            DragOver="OnTabItemDragOver"
-                            Drop="OnTabItemDrop"
-                            DoubleTapped="OnTabItemDoubleTapped">
-                            <TabViewItem.Header>
-                                <Grid
-                                    RowSpacing="2"
-                                    ToolTipService.ToolTip="{x:Bind CurrentPath, Mode=OneWay}">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="*" />
-                                        <RowDefinition Height="3" />
-                                    </Grid.RowDefinitions>
-                                    <StackPanel
-                                        Grid.Row="0"
-                                        Orientation="Horizontal"
-                                        Spacing="4"
-                                        VerticalAlignment="Center">
-                                        <FontIcon
-                                            Glyph="&#xE72E;"
-                                            FontSize="11"
-                                            Foreground="{ThemeResource AppAccentBrush}"
-                                            Visibility="{x:Bind IsLocked, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                        <FontIcon
-                                            Glyph="&#xE8B7;"
-                                            FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
-                                            Foreground="{ThemeResource AppAccentBrush}" />
-                                        <TextBlock
-                                            Text="{x:Bind Title, Mode=OneWay}"
-                                            FontSize="{Binding CaptionFontSize, Source={StaticResource SharedTypography}}"
-                                            FontWeight="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToFontWeightConverter}}"
-                                            MaxWidth="160"
-                                            TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-                                    <Border
-                                        Grid.Row="1"
-                                        Height="3"
-                                        CornerRadius="1.5"
-                                        Background="{ThemeResource AppAccentBrush}"
-                                        Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                </Grid>
-                            </TabViewItem.Header>
-                            <TabViewItem.ContextFlyout>
-                                <MenuFlyout>
-                                    <MenuFlyoutItem Text="複製頁籤" Click="OnDuplicateTabMenuClick" Tag="{x:Bind}">
-                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutItem Text="鎖定／解除鎖定頁籤" Click="OnToggleLockTabMenuClick" Tag="{x:Bind}">
-                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72E;" /></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutSeparator />
-                                    <MenuFlyoutItem Text="關閉其他頁籤" Click="OnCloseOtherTabsMenuClick" Tag="{x:Bind}" />
-                                    <MenuFlyoutItem Text="關閉頁籤" Click="OnCloseTabMenuClick" Tag="{x:Bind}" />
-                                </MenuFlyout>
-                            </TabViewItem.ContextFlyout>
-                        </TabViewItem>
-                    </DataTemplate>
-                </TabView.TabItemTemplate>
-                </TabView>
-
-                <Button
-                    x:Name="ClosePaneButton"
-                    x:Uid="Pane_Close"
-                    Grid.Column="1"
-                    Visibility="{x:Bind IsMultiPaneActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
-                    AutomationProperties.Name="關閉此窗格"
-                    Style="{StaticResource CompactIconButtonStyle}"
-                    Width="28"
-                    Height="28"
-                    Margin="0,0,4,0"
-                    VerticalAlignment="Center"
-                    Click="OnClosePaneClick">
-                    <FontIcon Glyph="&#xE711;" FontSize="11" />
-                </Button>
-            </Grid>
 
             <!-- Compact Navigation, Address & Filter Bar -->
             <Grid
                 x:Name="NavigationBar"
                 SizeChanged="OnNavigationBarSizeChanged"
-                Grid.Row="1"
+                Grid.Row="0"
                 Padding="4,4"
                 ColumnSpacing="4"
                 Background="{ThemeResource AppCardBackgroundBrush}"
                 BorderBrush="{ThemeResource AppBorderBrush}"
-                BorderThickness="0,1,0,1">
+                BorderThickness="0,0,0,1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="2">
+                    <Button
+                        AutomationProperties.Name="新增"
+                        ToolTipService.ToolTip="新增"
+                        Style="{StaticResource CompactIconButtonStyle}">
+                        <FontIcon Glyph="&#xE710;" FontSize="13" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                <MenuFlyoutItem Text="資料夾" Click="OnNewFolderMenuClick">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8F4;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Text="文字文件" Tag="新增文字文件.txt" Click="OnNewFileMenuClick">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A5;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Markdown 文件" Tag="新文件.md" Click="OnNewFileMenuClick">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE943;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Word 文件" Tag="新增 Word 文件.docx" Click="OnNewFileMenuClick">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A5;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Excel 文件" Tag="新增 Excel 工作表.xlsx" Click="OnNewFileMenuClick">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE80A;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="PPT 文件" Tag="新增 PowerPoint 簡報.pptx" Click="OnNewFileMenuClick">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE786;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
                     <Button
                         x:Uid="Nav_Back"
                         AutomationProperties.Name="上一頁"
@@ -296,12 +218,27 @@
                         <FontIcon Glyph="&#xE711;" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
                     </Button>
                 </Grid>
+
+                <Button
+                    x:Name="ClosePaneButton"
+                    x:Uid="Pane_Close"
+                    Grid.Column="3"
+                    Visibility="{x:Bind IsMultiPaneActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+                    AutomationProperties.Name="關閉此窗格"
+                    Style="{StaticResource CompactIconButtonStyle}"
+                    Width="28"
+                    Height="28"
+                    VerticalAlignment="Center"
+                    Click="OnClosePaneClick">
+                    <FontIcon Glyph="&#xE711;" FontSize="11" />
+                </Button>
             </Grid>
+
 
             <!-- Details Column Headers -->
             <Border
                 x:Name="DetailsHeaderGrid"
-                Grid.Row="2"
+                Grid.Row="1"
                 Padding="8,1"
                 Background="{ThemeResource AppCardBackgroundBrush}"
                 BorderBrush="{ThemeResource AppBorderBrush}"
@@ -426,7 +363,7 @@
             <!-- File List / Grid Area -->
             <Grid
                 x:Name="FileListArea"
-                Grid.Row="3"
+                Grid.Row="2"
                 AllowDrop="True"
                 CharacterReceived="OnFileListCharacterReceived"
                 DragEnter="OnAreaDragEnter"

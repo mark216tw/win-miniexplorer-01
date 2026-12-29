@@ -327,12 +327,10 @@ public sealed partial class MainViewModel
             }).ToList(),
             DirectorySortPreferences = _directorySortService.Export(),
             SystemContextMenu = Settings.ExportSystemContextMenuSettings(),
-            LeftPaneTabs = LeftPane.ExportSession(),
-            LeftActiveTabIndex = LeftPane.SelectedTab is null ? 0 : Math.Max(0, LeftPane.Tabs.IndexOf(LeftPane.SelectedTab)),
-            RightPaneTabs = RightPane.ExportSession(),
-            RightActiveTabIndex = RightPane.SelectedTab is null ? 0 : Math.Max(0, RightPane.Tabs.IndexOf(RightPane.SelectedTab)),
-            ThirdPaneTabs = ThirdPane.ExportSession(),
-            ThirdActiveTabIndex = ThirdPane.SelectedTab is null ? 0 : Math.Max(0, ThirdPane.Tabs.IndexOf(ThirdPane.SelectedTab)),
+            Tabs = LeftPane.ExportSession(),
+            LeftActiveTabIndex = LeftPane.ExportedIndexOf(LeftPane.SelectedTab),
+            RightActiveTabIndex = RightPane.ExportedIndexOf(RightPane.SelectedTab ?? RightPane.LastTab),
+            ThirdActiveTabIndex = ThirdPane.ExportedIndexOf(ThirdPane.SelectedTab ?? ThirdPane.LastTab),
             WindowState = new WindowStateSettings
             {
                 X = existingWindowState.X,
@@ -401,6 +399,7 @@ public sealed partial class MainViewModel
         LeftPane.Dispose();
         RightPane.Dispose();
         ThirdPane.Dispose();
+        _tabs.Dispose();
         PreviewPane.Dispose();
     }
 }

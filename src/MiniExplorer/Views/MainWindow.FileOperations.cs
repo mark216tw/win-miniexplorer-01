@@ -273,6 +273,46 @@ public sealed partial class MainWindow
         }
     }
 
+    // Verbs the app carries out itself: the shell has no view of ours to rename in or open folders into.
+    private void HandleDirectSystemContextMenu(ExplorerPaneControl paneControl, IReadOnlyList<FileSystemItem> items)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        var single = items.Count == 1 ? items[0] : null;
+        Func<string, bool>? handleVerb = single is null
+            ? null
+            : verb =>
+            {
+                if (verb == "rename")
+                {
+                    paneControl.Pane?.SelectedTab?.RequestReveal([single.FullPath], beginRename: true);
+                    return true;
+                }
+
+                if (verb is "open" or "explore" && single.IsDirectory)
+                {
+                    _ = RunSafeAsync(() => HandleOpenItemAsync(paneControl, single), "開啟項目");
+                    return true;
+                }
+
+                return false;
+            };
+
+        ShowSystemContextMenu(items.Select(i => i.FullPath).ToList(), handleVerb);
+    }
+
+    private void ShowSystemContextMenu(IReadOnlyList<string> paths, Func<string, bool>? handleVerb)
+    {
+        var hwnd = WindowNative.GetWindowHandle(this);
+        if (!_shellContextMenuService.ShowContextMenu(hwnd, paths, extendedVerbs: false, handleVerb))
+        {
+            ViewModel.ShowBanner("無法顯示 Windows 系統右鍵選單。");
+        }
+    }
+
     private void HandleShowSystemContextMenu(IReadOnlyList<string> paths)
     {
         if (paths.Count == 0)

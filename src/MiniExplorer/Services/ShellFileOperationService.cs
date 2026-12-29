@@ -329,6 +329,16 @@ public sealed partial class ShellFileOperationService : IFileOperationService
 
             var target = PathHelper.EnsureUniquePath(Path.Combine(parentDirectory, fileName.Trim()));
             using var stream = File.Create(target);
+
+            // An empty file is not a valid Office document, so those start from a blank one.
+            var template = Path.GetExtension(target).ToLowerInvariant();
+            if (template is ".docx" or ".xlsx" or ".pptx")
+            {
+                using var blank = typeof(ShellFileOperationService).Assembly.GetManifestResourceStream("Templates.blank" + template)
+                    ?? throw new InvalidOperationException($"找不到 {template} 空白範本。");
+                blank.CopyTo(stream);
+            }
+
             return target;
         }, cancellationToken);
     }

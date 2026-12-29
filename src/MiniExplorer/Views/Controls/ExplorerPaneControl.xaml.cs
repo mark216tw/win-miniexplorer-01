@@ -169,6 +169,7 @@ public sealed partial class ExplorerPaneControl : UserControl
     public event EventHandler<string>? OpenInExplorerRequested;
     public event EventHandler<string>? OpenInTerminalRequested;
     public event EventHandler<IReadOnlyList<string>>? SystemContextMenuRequested;
+    public event EventHandler<IReadOnlyList<FileSystemItem>>? DirectSystemContextMenuRequested;
     public event EventHandler<string>? SystemBackgroundContextMenuRequested;
     public event EventHandler<string>? ShowPropertiesRequested;
     public event EventHandler<(IReadOnlyList<string> Paths, string Destination, bool IsMove)>? FilesDropped;
@@ -551,82 +552,13 @@ public sealed partial class ExplorerPaneControl : UserControl
         }
     }
 
-    private async void OnAddTabButtonClick(TabView sender, object args)
+    private void OnNewFolderMenuClick(object sender, RoutedEventArgs e) => NewFolderRequested?.Invoke(this, EventArgs.Empty);
+
+    private void OnNewFileMenuClick(object sender, RoutedEventArgs e)
     {
-        if (Pane is not null)
+        if (sender is FrameworkElement { Tag: string fileName })
         {
-            var pane = Pane;
-            PaneActivated?.Invoke(this, pane);
-            await RunSafeAsync(() => pane.OpenNewTabAsync(), "新增頁籤");
-        }
-    }
-
-    private void OnTabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args)
-    {
-        if (Pane is not null && args.Item is ExplorerTabViewModel tab)
-        {
-            Pane.CloseTab(tab);
-        }
-    }
-
-    private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (Pane is not null)
-        {
-            PaneActivated?.Invoke(this, Pane);
-        }
-    }
-
-    private async void OnTabItemDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
-    {
-        var current = e.OriginalSource as DependencyObject;
-        while (current is not null && !ReferenceEquals(current, sender))
-        {
-            if (current is ButtonBase)
-            {
-                return;
-            }
-
-            current = VisualTreeHelper.GetParent(current);
-        }
-
-        if (sender is TabViewItem { Tag: ExplorerTabViewModel { CanGoUp: true } tab })
-        {
-            e.Handled = true;
-            await RunSafeAsync(() => tab.GoUpAsync(), "前往上一層");
-        }
-    }
-
-    private async void OnDuplicateTabMenuClick(object sender, RoutedEventArgs e)
-    {
-        if (Pane is not null && sender is FrameworkElement { Tag: ExplorerTabViewModel tab })
-        {
-            var pane = Pane;
-            await RunSafeAsync(() => pane.DuplicateTabAsync(tab), "複製頁籤");
-        }
-    }
-
-    private void OnToggleLockTabMenuClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: ExplorerTabViewModel tab })
-        {
-            tab.ToggleLock();
-        }
-    }
-
-    private void OnCloseOtherTabsMenuClick(object sender, RoutedEventArgs e)
-    {
-        if (Pane is not null && sender is FrameworkElement { Tag: ExplorerTabViewModel tab })
-        {
-            Pane.CloseOtherTabs(tab);
-        }
-    }
-
-    private void OnCloseTabMenuClick(object sender, RoutedEventArgs e)
-    {
-        if (Pane is not null && sender is FrameworkElement { Tag: ExplorerTabViewModel tab })
-        {
-            Pane.CloseTab(tab);
+            NewQuickFileRequested?.Invoke(this, fileName);
         }
     }
 

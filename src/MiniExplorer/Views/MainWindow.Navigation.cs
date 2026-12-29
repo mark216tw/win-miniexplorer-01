@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage.Pickers;
@@ -20,11 +21,6 @@ namespace Com.MiniExplorer.Views;
 public sealed partial class MainWindow
 {
     // Toolbar handlers
-    private async void OnNewTabClick(object sender, RoutedEventArgs e)
-    {
-        await RunSafeAsync(() => ViewModel.ActivePane.OpenNewTabAsync(), "新增頁籤");
-    }
-
     private async void OnReopenTabClick(object sender, RoutedEventArgs e)
     {
         await RunSafeAsync(() => ViewModel.ActivePane.ReopenClosedTabAsync(), "重新開啟頁籤");
@@ -393,6 +389,34 @@ public sealed partial class MainWindow
         {
             HandleShowSystemContextMenu([node.FullPath]);
         }
+    }
+
+    // Right-click goes straight to the Windows menu; Shift+right-click keeps the app's own.
+    private void OnFolderTreeContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        if (sender is not FrameworkElement { Tag: FolderTreeNode node } element)
+        {
+            return;
+        }
+
+        // The app menu is an attached flyout: a ContextFlyout would keep this event from arriving.
+        args.Handled = true;
+        if (IsModifierDown(VirtualKey.Shift))
+        {
+            FlyoutBase.ShowAttachedFlyout(element);
+            return;
+        }
+
+        DispatcherQueue.TryEnqueue(() => ShowSystemContextMenu([node.FullPath], verb =>
+        {
+            if (verb is not ("open" or "explore") || ViewModel.ActiveTab is not { } tab)
+            {
+                return false;
+            }
+
+            _ = RunSafeAsync(() => tab.NavigateAsync(node.FullPath), "開啟資料夾");
+            return true;
+        }));
     }
 
     private void OnFolderTreePropertiesClick(object sender, RoutedEventArgs e)

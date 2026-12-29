@@ -94,7 +94,8 @@ OnLaunched()
 | ViewModel | 職責 |
 | --- | --- |
 | `MainViewModel` | 全域狀態（1～3 窗格、預覽、隱藏檔、檢視模式、狀態列、提示橫幅）、三個窗格與子 ViewModel 的協調、設定載入／儲存、跨窗格操作 |
-| `ExplorerPaneViewModel` | 單一窗格的一組頁籤：新增／關閉／復原／複製／鎖定、工作階段匯出與還原、作用中頁籤 |
+| `ExplorerPaneViewModel` | 單一窗格顯示的頁籤：新增／關閉／復原／複製、與其他窗格互換、工作階段匯出與還原 |
+| `TabCollectionViewModel` | 所有窗格共用的頁籤清單與最近關閉紀錄 |
 | `ExplorerTabViewModel` | 單一頁籤：導覽歷史、目錄載入、篩選、三段排序與每目錄排序記憶、即時監控、延遲載入圖示、錯誤／空狀態 |
 | `FolderTreeViewModel` | 左側快速存取與磁碟機樹，展開節點時延遲載入子資料夾 |
 | `BookmarksBarViewModel` | 書籤集合的新增／移除／改名，與 JSON 匯入／匯出 |
