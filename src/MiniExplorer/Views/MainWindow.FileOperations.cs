@@ -590,7 +590,7 @@ public sealed partial class MainWindow
         await CommitRenameAsync(paneControl, item, newName);
     }
 
-    private async Task<bool> CommitRenameAsync(ExplorerPaneControl paneControl, FileSystemItem item, string newName)
+    private async Task<bool> CommitRenameAsync(ExplorerPaneControl paneControl, FileSystemItem item, string newName, bool keepSelection = true)
     {
         var trimmed = newName.Trim();
         if (string.Equals(trimmed, item.Name, StringComparison.Ordinal))
@@ -607,7 +607,7 @@ public sealed partial class MainWindow
         try
         {
             // Committing by clicking elsewhere must not pull the selection back.
-            var wasSelected = paneControl.GetSelectedItems().Contains(item);
+            var wasSelected = keepSelection && paneControl.GetSelectedItems().Contains(item);
             var newPath = await RenameFollowingTabsAsync(item, trimmed);
             if (paneControl.Pane?.SelectedTab is { } tab)
             {

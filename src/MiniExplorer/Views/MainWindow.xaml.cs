@@ -457,7 +457,7 @@ public sealed partial class MainWindow : Window
         paneControl.PreferAppContextMenuProvider = () => ViewModel.Settings.PreferAppContextMenu;
         paneControl.UndoDescriptionProvider = () => _fileOperationService.History.Peek()?.Description;
         paneControl.UndoRequested += async (_, _) => await RunSafeAsync(HandleUndoAsync, "復原");
-        paneControl.InlineRenameHandler = (item, newName) => CommitRenameAsync(paneControl, item, newName);
+        paneControl.InlineRenameHandler = (item, newName, keepSelection) => CommitRenameAsync(paneControl, item, newName, keepSelection);
     }
 
     private (IShellContextMenuSession? Session, IReadOnlyList<ShellMenuItemInfo> MatchedItems, IntPtr OwnerHwnd)

@@ -179,7 +179,7 @@ public sealed partial class ExplorerPaneControl : UserControl
 
     public Func<bool>? PreferAppContextMenuProvider { get; set; }
 
-    public Func<FileSystemItem, string, Task<bool>>? InlineRenameHandler { get; set; }
+    public Func<FileSystemItem, string, bool, Task<bool>>? InlineRenameHandler { get; set; }
 
     /// <summary>What Ctrl+Z would undo, or null when there is nothing.</summary>
     public Func<string?>? UndoDescriptionProvider { get; set; }

@@ -65,6 +65,12 @@ public sealed partial class MainWindow
 
     private async void OnRootPointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        // Blank areas take no focus, so LostFocus alone would leave the typed name to be discarded.
+        foreach (var paneControl in new[] { LeftPaneControl, RightPaneControl, ThirdPaneControl })
+        {
+            paneControl.CommitInlineRenameOnOutsidePress(e.OriginalSource as DependencyObject);
+        }
+
         var properties = e.GetCurrentPoint(RootGrid).Properties;
         if ((!properties.IsXButton1Pressed && !properties.IsXButton2Pressed) || ViewModel.ActiveTab is not { } tab)
         {

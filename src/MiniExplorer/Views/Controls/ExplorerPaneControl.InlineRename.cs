@@ -209,7 +209,31 @@ public sealed partial class ExplorerPaneControl
         await CommitInlineRenameAsync();
     }
 
-    private async Task CommitInlineRenameAsync()
+    /// <summary>Commits the typed name when the pointer goes down anywhere but the rename box.</summary>
+    public void CommitInlineRenameOnOutsidePress(DependencyObject? source)
+    {
+        if (_inlineRenamingItem is null)
+        {
+            return;
+        }
+
+        var inFileList = false;
+        for (var current = source; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (ReferenceEquals(current, InlineRenameTextBox))
+            {
+                return;
+            }
+
+            inFileList |= ReferenceEquals(current, FileListArea);
+        }
+
+        // This has to run before the tap changes the selection, which would cancel the rename.
+        // A press in the file list picks a new selection, so the renamed item must not take it back.
+        _ = CommitInlineRenameAsync(keepSelection: !inFileList);
+    }
+
+    private async Task CommitInlineRenameAsync(bool keepSelection = true)
     {
         if (_isCommittingInlineRename || _inlineRenamingItem is not { } item)
         {
@@ -230,7 +254,7 @@ public sealed partial class ExplorerPaneControl
 
         try
         {
-            await handler(item, newName);
+            await handler(item, newName, keepSelection);
         }
         catch (Exception ex)
         {
