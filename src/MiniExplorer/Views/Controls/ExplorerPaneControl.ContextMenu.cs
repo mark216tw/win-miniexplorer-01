@@ -43,14 +43,20 @@ public sealed partial class ExplorerPaneControl
 
         var selected = GetSelectedItems();
 
-        // The preference picks which menu a plain right-click on an item opens; Shift gives the other one.
-        if (tappedItem is not null
-            && InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down)
-                == (PreferAppContextMenuProvider?.Invoke() == true)
-            && HaveSameParent(selected))
+        // The preference picks which menu a plain right-click opens; Shift gives the other one.
+        var wantsSystemMenu = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down)
+            == (PreferAppContextMenuProvider?.Invoke() == true);
+        if (wantsSystemMenu && tappedItem is not null && HaveSameParent(selected))
         {
             e.Handled = true;
             DispatcherQueue.TryEnqueue(() => DirectSystemContextMenuRequested?.Invoke(this, selected));
+            return;
+        }
+
+        if (wantsSystemMenu && tappedItem is null && Pane?.SelectedTab?.CurrentPath is { Length: > 0 } folder)
+        {
+            e.Handled = true;
+            DispatcherQueue.TryEnqueue(() => SystemBackgroundContextMenuRequested?.Invoke(this, folder));
             return;
         }
 

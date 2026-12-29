@@ -84,6 +84,16 @@ public static class PathHelper
         return result;
     }
 
+    public static bool IsSameOrInside(string? path, string folder)
+    {
+        if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(folder))
+        {
+            return false;
+        }
+
+        return (path.TrimEnd('\\', '/') + '\\').StartsWith(folder.TrimEnd('\\', '/') + '\\', StringComparison.OrdinalIgnoreCase);
+    }
+
     public static bool IsValidFileName(string? name)
     {
         if (string.IsNullOrWhiteSpace(name))

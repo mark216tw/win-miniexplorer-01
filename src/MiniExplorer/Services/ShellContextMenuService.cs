@@ -147,7 +147,11 @@ public sealed partial class ShellContextMenuService : IShellContextMenuService
         }
     }
 
-    public bool ShowBackgroundContextMenu(IntPtr ownerHwnd, string directoryPath, bool extendedVerbs = false)
+    public bool ShowBackgroundContextMenu(
+        IntPtr ownerHwnd,
+        string directoryPath,
+        bool extendedVerbs = false,
+        Func<string, bool>? handleVerb = null)
     {
         if (ownerHwnd == IntPtr.Zero || string.IsNullOrWhiteSpace(directoryPath) || !Directory.Exists(directoryPath))
         {
@@ -185,7 +189,7 @@ public sealed partial class ShellContextMenuService : IShellContextMenuService
                 return false;
             }
 
-            return TrackAndInvokeContextMenu(ownerHwnd, contextMenuPtr, extendedVerbs);
+            return TrackAndInvokeContextMenu(ownerHwnd, contextMenuPtr, extendedVerbs, handleVerb);
         }
         catch (Exception ex)
         {

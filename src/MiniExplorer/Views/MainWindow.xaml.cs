@@ -443,8 +443,13 @@ public sealed partial class MainWindow : Window
         paneControl.OpenInExplorerRequested += (_, path) => _fileOperationService.OpenInExplorer(path);
         paneControl.OpenInTerminalRequested += (_, dir) => _fileOperationService.OpenInTerminal(dir);
         paneControl.DirectSystemContextMenuRequested += (_, items) => HandleDirectSystemContextMenu(paneControl, items);
-        paneControl.SystemContextMenuRequested += (_, paths) => HandleShowSystemContextMenu(paneControl, paths);
-        paneControl.SystemBackgroundContextMenuRequested += (_, dir) => HandleShowSystemBackgroundContextMenu(dir);
+        paneControl.SystemContextMenuRequested += (_, paths) => HandleShowSystemContextMenu(
+            paneControl,
+            paths,
+            rename: paths.Count == 1
+                ? () => paneControl.Pane?.SelectedTab?.RequestReveal([paths[0]], beginRename: true)
+                : null);
+        paneControl.SystemBackgroundContextMenuRequested += (_, dir) => HandleShowSystemBackgroundContextMenu(paneControl, dir);
         paneControl.ShowPropertiesRequested += (_, path) => HandleShowProperties(path);
         paneControl.FilesDropped += async (_, drop) => await RevealingNewItemsAsync(paneControl, () => HandleFilesDroppedAsync(paneControl, drop.Paths, drop.Destination, drop.IsMove));
         paneControl.ColumnWidthsChanged += async (_, _) => await ViewModel.SaveSettingsAsync();

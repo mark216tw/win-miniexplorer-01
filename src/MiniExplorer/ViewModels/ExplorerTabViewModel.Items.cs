@@ -261,6 +261,30 @@ public sealed partial class ExplorerTabViewModel
         });
     }
 
+    // A watched folder keeps every folder above it from being renamed.
+    public bool ReleaseWatcherInside(string folder)
+    {
+        if (!PathHelper.IsSameOrInside(CurrentPath, folder))
+        {
+            return false;
+        }
+
+        _directoryWatcher?.Dispose();
+        _directoryWatcher = null;
+        return true;
+    }
+
+    public void RestoreWatcher()
+    {
+        if (!_disposed && !string.IsNullOrWhiteSpace(CurrentPath))
+        {
+            AttachWatcher(CurrentPath);
+        }
+    }
+
+    /// <summary>Follows a renamed folder without adding a history step.</summary>
+    public Task RelocateAsync(string path) => StartLoad(path);
+
     /// <summary>Called when an item gets a container on screen.</summary>
     public void OnItemRealized(FileSystemItem item)
     {

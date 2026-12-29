@@ -69,6 +69,14 @@ public sealed partial class MainWindow
         });
     }
 
+    private void OnTabStripMenuOpening(object sender, object e)
+    {
+        if (sender is MenuFlyout { Items: [MenuFlyoutItem reopen] })
+        {
+            reopen.IsEnabled = ViewModel.Tabs.CanReopenClosedTab;
+        }
+    }
+
     private async void OnAddTabButtonClick(TabView sender, object args)
     {
         await RunSafeAsync(() => ViewModel.ActivePane.OpenNewTabAsync(), "新增頁籤");

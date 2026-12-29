@@ -620,16 +620,6 @@ public sealed partial class ExplorerPaneControl : UserControl
     {
         _refreshStoryboard?.Stop();
 
-        var spin = new DoubleAnimation
-        {
-            From = 0,
-            To = 360,
-            Duration = TimeSpan.FromMilliseconds(360),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        };
-        Storyboard.SetTarget(spin, RefreshIconRotate);
-        Storyboard.SetTargetProperty(spin, nameof(RotateTransform.Angle));
-
         var pulse = new DoubleAnimation
         {
             From = 0.45,
@@ -641,16 +631,12 @@ public sealed partial class ExplorerPaneControl : UserControl
         Storyboard.SetTargetProperty(pulse, nameof(UIElement.Opacity));
 
         var storyboard = new Storyboard();
-        storyboard.Children.Add(spin);
         storyboard.Children.Add(pulse);
         _refreshStoryboard = storyboard;
         storyboard.Begin();
     }
 
-    private async void OnRefreshClick(object sender, RoutedEventArgs e)
-    {
-        await RefreshAsync();
-    }
+    private void OnUndoClick(object sender, RoutedEventArgs e) => UndoRequested?.Invoke(this, EventArgs.Empty);
 
     private void OnBreadcrumbContainerPointerPressed(object sender, PointerRoutedEventArgs e)
     {

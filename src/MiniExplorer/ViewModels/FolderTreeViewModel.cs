@@ -141,6 +141,33 @@ public sealed partial class FolderTreeViewModel : ObservableObject
         RemoveFrom(DriveNodes, node);
     }
 
+    /// <summary>Replaces a renamed folder's nodes in both trees.</summary>
+    public void Rename(string oldPath, string newPath)
+    {
+        void RenameIn(ObservableCollection<FolderTreeNode> nodes)
+        {
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                if (string.Equals(nodes[i].FullPath, oldPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    nodes[i] = new FolderTreeNode
+                    {
+                        Name = Path.GetFileName(newPath),
+                        FullPath = newPath,
+                        Glyph = nodes[i].Glyph
+                    };
+                }
+                else
+                {
+                    RenameIn(nodes[i].Children);
+                }
+            }
+        }
+
+        RenameIn(QuickAccessNodes);
+        RenameIn(DriveNodes);
+    }
+
     /// <summary>Adds and removes drive nodes, keeping the ones that stay (and what is expanded under them).</summary>
     public async Task RefreshDrivesAsync()
     {

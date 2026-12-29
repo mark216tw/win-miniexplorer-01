@@ -406,7 +406,11 @@ public sealed partial class MainWindow
     {
         if (sender is FrameworkElement { Tag: FolderTreeNode node })
         {
-            HandleShowSystemContextMenu(GetActivePaneControl(), [node.FullPath], () => ForgetDeletedTreeNode(node));
+            HandleShowSystemContextMenu(
+                GetActivePaneControl(),
+                [node.FullPath],
+                () => ForgetDeletedTreeNode(node),
+                () => RenameTreeNode(node));
         }
     }
 
@@ -433,6 +437,11 @@ public sealed partial class MainWindow
                 return true;
             }
 
+            if (TryHandleRenameVerb(verb, () => RenameTreeNode(node)))
+            {
+                return true;
+            }
+
             if (verb is not ("open" or "explore") || ViewModel.ActiveTab is not { } tab)
             {
                 return false;
@@ -441,6 +450,24 @@ public sealed partial class MainWindow
             _ = RunSafeAsync(() => tab.NavigateAsync(node.FullPath), "開啟資料夾");
             return true;
         }));
+    }
+
+    private async void RenameTreeNode(FolderTreeNode node)
+    {
+        // A drive's label is not a path that can be renamed.
+        if (Path.GetDirectoryName(node.FullPath) is null)
+        {
+            ViewModel.ShowBanner("磁碟名稱請在 Windows 檔案總管中變更。");
+            return;
+        }
+
+        var item = new FileSystemItem
+        {
+            Name = Path.GetFileName(node.FullPath),
+            FullPath = node.FullPath,
+            IsDirectory = true
+        };
+        await RunSafeAsync(() => HandleRenameAsync(GetActivePaneControl(), item), "重新命名");
     }
 
     private void ForgetDeletedTreeNode(FolderTreeNode node)

@@ -217,7 +217,22 @@ public sealed partial class MainWindow
         _isUndoing = true;
         try
         {
-            var result = await _fileOperationService.UndoAsync();
+            UndoResult? result = null;
+            if (_fileOperationService.History.Peek() is { Kind: UndoKind.Rename, Transfers: [var rename] }
+                && Directory.Exists(rename.Destination))
+            {
+                // Undoing a folder rename is a rename too: the tabs inside have to let go and follow.
+                await MoveFolderFollowingTabsAsync(rename.Destination, async () =>
+                {
+                    result = await _fileOperationService.UndoAsync();
+                    return result is { FailedCount: 0 } ? rename.Source : rename.Destination;
+                });
+            }
+            else
+            {
+                result = await _fileOperationService.UndoAsync();
+            }
+
             if (result is null)
             {
                 ViewModel.ShowBanner(_localizationService.GetString("Undo_Nothing", "沒有可復原的操作。"));
@@ -345,7 +360,8 @@ public sealed partial class MainWindow
     private void HandleShowSystemContextMenu(
         ExplorerPaneControl paneControl,
         IReadOnlyList<string> paths,
-        Action? deleted = null)
+        Action? deleted = null,
+        Action? rename = null)
     {
         if (paths.Count == 0)
         {
@@ -353,10 +369,25 @@ public sealed partial class MainWindow
         }
 
         var shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
-        ShowSystemContextMenu(paths, verb => TryHandleDeleteVerb(verb, paneControl, paths, deleted), shift);
+        ShowSystemContextMenu(
+            paths,
+            verb => TryHandleRenameVerb(verb, rename) || TryHandleDeleteVerb(verb, paneControl, paths, deleted),
+            shift);
     }
 
-    private void HandleShowSystemBackgroundContextMenu(string directoryPath)
+    // The shell can only rename inside its own file view, so the app does it.
+    private bool TryHandleRenameVerb(string verb, Action? rename)
+    {
+        if (verb != "rename" || rename is null)
+        {
+            return false;
+        }
+
+        DispatcherQueue.TryEnqueue(() => rename());
+        return true;
+    }
+
+    private void HandleShowSystemBackgroundContextMenu(ExplorerPaneControl paneControl, string directoryPath)
     {
         if (string.IsNullOrWhiteSpace(directoryPath))
         {
@@ -365,7 +396,20 @@ public sealed partial class MainWindow
 
         var shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
         var hwnd = WindowNative.GetWindowHandle(this);
-        if (!_shellContextMenuService.ShowBackgroundContextMenu(hwnd, directoryPath, extendedVerbs: shift))
+        // Paste goes through the app so that it can be undone and the new items get selected.
+        bool HandleVerb(string verb)
+        {
+            if (verb != "paste")
+            {
+                return false;
+            }
+
+            DispatcherQueue.TryEnqueue(async () =>
+                await RevealingNewItemsAsync(paneControl, () => HandlePasteAsync(paneControl)));
+            return true;
+        }
+
+        if (!_shellContextMenuService.ShowBackgroundContextMenu(hwnd, directoryPath, shift, HandleVerb))
         {
             ViewModel.ShowBanner("無法顯示 Windows 系統右鍵選單。");
         }
@@ -564,7 +608,7 @@ public sealed partial class MainWindow
         {
             // Committing by clicking elsewhere must not pull the selection back.
             var wasSelected = paneControl.GetSelectedItems().Contains(item);
-            var newPath = await _fileOperationService.RenameItemAsync(item.FullPath, trimmed);
+            var newPath = await RenameFollowingTabsAsync(item, trimmed);
             if (paneControl.Pane?.SelectedTab is { } tab)
             {
                 await tab.RefreshAsync();
@@ -581,6 +625,39 @@ public sealed partial class MainWindow
             ViewModel.ShowBanner($"重新命名失敗：{ex.Message}");
             return false;
         }
+    }
+
+    private Task<string> RenameFollowingTabsAsync(FileSystemItem item, string newName)
+    {
+        Task<string> Rename() => _fileOperationService.RenameItemAsync(item.FullPath, newName);
+        return item.IsDirectory ? MoveFolderFollowingTabsAsync(item.FullPath, Rename) : Rename();
+    }
+
+    /// <summary>Runs an operation that changes a folder's path and takes the open tabs along.</summary>
+    /// <param name="folder">The folder's current path.</param>
+    /// <param name="move">Returns the folder's path afterwards.</param>
+    private async Task<string> MoveFolderFollowingTabsAsync(string folder, Func<Task<string>> move)
+    {
+        var inside = ViewModel.Tabs.Items.Where(t => t.ReleaseWatcherInside(folder)).ToList();
+        string newPath;
+        try
+        {
+            newPath = await move();
+        }
+        catch
+        {
+            inside.ForEach(t => t.RestoreWatcher());
+            throw;
+        }
+
+        ViewModel.FolderTree.Rename(folder, newPath);
+        foreach (var tab in inside)
+        {
+            await tab.RelocateAsync(newPath + tab.CurrentPath[folder.Length..]);
+            tab.RestoreWatcher();
+        }
+
+        return newPath;
     }
 
     private async Task HandleDeleteAsync(

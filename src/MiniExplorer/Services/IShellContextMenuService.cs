@@ -11,7 +11,11 @@ public interface IShellContextMenuService
         bool extendedVerbs = false,
         Func<string, bool>? handleVerb = null);
 
-    bool ShowBackgroundContextMenu(IntPtr ownerHwnd, string directoryPath, bool extendedVerbs = false);
+    bool ShowBackgroundContextMenu(
+        IntPtr ownerHwnd,
+        string directoryPath,
+        bool extendedVerbs = false,
+        Func<string, bool>? handleVerb = null);
 
     IShellContextMenuSession? OpenContextMenuSession(
         IntPtr ownerHwnd,
